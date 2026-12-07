@@ -359,7 +359,8 @@ try {
     await evaluate(`(window.__ARCHANOID__.fireTestLaser ? window.__ARCHANOID__.fireTestLaser() : (window.__ARCHANOID__.spawnTestPowerup && window.__ARCHANOID__.spawnTestPowerup('L')))`);
     await sleep(200);
     const particles = await evaluate(`window.__ARCHANOID__.activeParticles ?? null`);
-    if (particles !== null) check('laser/particles active after fire', particles > 0, `activeParticles=${particles}`);
+    const pTotal = typeof particles === 'number' ? particles : (particles && typeof particles.total === 'number' ? particles.total : null);
+    if (pTotal !== null) check('laser/particles active after fire', pTotal > 0, `activeParticles=${JSON.stringify(particles)}`);
     else console.log('  SKIP particle assertion: activeParticles not exposed');
   } else console.log('  SKIP power-up stacking: spawnTestPowerup not present on core (expected; will activate when polish merges)');
   if (caps.jump === 'function' && caps.stageCount > 1) {
