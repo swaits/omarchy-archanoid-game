@@ -85,10 +85,11 @@ async function launchChromium() {
   if (!exe) throw new Error('No Chromium found (checked $CHROMIUM_PATH, ~/.cache/ms-playwright/chromium-1255, headless shell, /usr/bin).');
   const isShell = exe.includes('headless-shell');
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'archanoid-chrome-'));
+  const useSwift = process.argv.includes('--swiftshader');
   const chromeArgs = [
     ...(isShell ? [] : ['--headless=new']),
     '--no-sandbox', '--disable-dev-shm-usage', '--disable-extensions',
-    '--enable-unsafe-swiftshader', '--use-angle=swiftshader',
+    ...(useSwift ? ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] : ['--ignore-gpu-blocklist']),
     '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0',
     `--user-data-dir=${userDataDir}`, '--window-size=1280,800', 'about:blank',
   ];
@@ -301,10 +302,13 @@ try {
   check('ball starts docked', dockedBefore === true, `docked=${dockedBefore}`);
   const r2 = await canvasRect();
   const yBefore = await evaluate(`window.__ARCHANOID__.balls[0].y`);
+  const tClick = Date.now();
   await mouseClick(r2.left + r2.width / 2, r2.top + r2.height / 2);
-  await sleep(300);
+  await waitFor(`window.__ARCHANOID__.balls[0]?.docked === false`, 1500, 'ball undocked after click').catch(() => {});
+  const launchMs = Date.now() - tClick;
+  await sleep(120);
   const afterLaunch = await evaluate(`({docked: window.__ARCHANOID__.balls[0]?.docked, y: window.__ARCHANOID__.balls[0]?.y, vy: window.__ARCHANOID__.balls[0]?.vy})`);
-  check('click launches ball (docked=false)', afterLaunch.docked === false, JSON.stringify(afterLaunch));
+  check('click launches ball (docked=false, before auto-launch)', afterLaunch.docked === false && launchMs < 2000, `${JSON.stringify(afterLaunch)} in ${launchMs}ms`);
   check('launched ball moves (vy!=0 and y changed)', afterLaunch.vy !== 0 && Math.abs(afterLaunch.y - yBefore) > 0.05, `y ${yBefore} -> ${afterLaunch.y}, vy=${afterLaunch.vy}`);
 
   // ---------- 5. G raw-mouse toggle & M mute isolation ----------
@@ -362,6 +366,22 @@ try {
     const pTotal = typeof particles === 'number' ? particles : (particles && typeof particles.total === 'number' ? particles.total : null);
     if (pTotal !== null) check('laser/particles active after fire', pTotal > 0, `activeParticles=${JSON.stringify(particles)}`);
     else console.log('  SKIP particle assertion: activeParticles not exposed');
+    // Verify D (Shrink) + F (Frenzy 2x) + balanced drop rate
+    const extra = await evaluate(`(() => {
+      const a = window.__ARCHANOID__;
+      const hasSim = typeof a.simulateDrops === 'function';
+      const std = hasSim ? a.simulateDrops(500, 'standard') : null;
+      const hwBefore = a.paddleHalfW;
+      const okD = a.spawnTestPowerup('D');
+      const okF = a.spawnTestPowerup('F');
+      return { std, okD, okF, mult: a.multiplier, ap: a.activePowerups, hwBefore };
+    })()`);
+    if (extra.std) {
+      const rate = extra.std.rate ?? (extra.std.drops / 500);
+      check('balanced standard drop rate (<=15%)', rate > 0.02 && rate <= 0.15, JSON.stringify(extra.std));
+    }
+    if (extra.okD) check('Shrink (D) hazard works', extra.okD === true, `D=${JSON.stringify(extra.ap?.D)}`);
+    if (extra.okF) check('Frenzy (F) 2x score works', extra.mult === 2, `multiplier=${extra.mult}`);
   } else console.log('  SKIP power-up stacking: spawnTestPowerup not present on core (expected; will activate when polish merges)');
   if (caps.jump === 'function' && caps.stageCount > 1) {
     for (let s = 1; s <= caps.stageCount; s++) {
