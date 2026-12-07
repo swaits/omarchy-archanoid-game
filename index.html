@@ -35,6 +35,32 @@
   #banner small { display: block; font-size: 16px; letter-spacing: 6px; color: color-mix(in srgb, var(--foreground) 82%, var(--background)); }
   #banner b { display: block; font-size: clamp(28px, 6vw, 56px); letter-spacing: 5px; color: var(--accent); text-shadow: 0 2px 18px color-mix(in srgb, var(--background) 85%, transparent), 0 0 18px color-mix(in srgb, var(--accent) 45%, transparent); }
   #banner span { display: block; margin-top: 6px; font-size: 17px; }
+  /* ---- arcade type: chunky pixel titles (drawn from a 5x7 bitmap font), glowing uppercase HUD ---- */
+  html, body, button { font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
+  #hud, #banner, .screen, #powers, .pop { text-transform: uppercase; font-weight: 800; letter-spacing: 2px; }
+  #hud { align-items: baseline; }
+  #hud .lbl { font-style: normal; font-size: 13px; letter-spacing: 3px; margin-right: 8px; color: var(--accent); }
+  #hud .lbl.up { color: var(--red); }
+  #hud #score, #hud #best { font-size: 24px; }
+  .px-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  svg.px { display: inline-block; height: 1em; vertical-align: -0.1em; overflow: visible; }
+  .screen h1 { font-size: 60px; line-height: 1; }
+  #banner b { font-size: clamp(26px, 5vw, 50px); }
+  .screen > div { position: relative; overflow: hidden; max-width: min(900px, calc(100vw - 72px)); }
+  .screen > div::after, #banner::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(to bottom, color-mix(in srgb, var(--foreground) 6%, transparent) 0 1px, transparent 1px 4px); }
+  #banner::after { inset: -10px 20%; }
+  #pops { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  .pop { position: absolute; left: 0; top: 0; font-size: 20px; white-space: nowrap; color: var(--pc); will-change: transform, opacity; }
+  .pop.big { font-size: 30px; letter-spacing: 3px; }
+  .pop[hidden] { display: none; }
+  [data-mode="dark"] #hud span { text-shadow: 0 0 6px color-mix(in srgb, var(--accent) 55%, transparent); }
+  [data-mode="dark"] #hud .lbl { text-shadow: 0 0 8px currentColor; }
+  [data-mode="dark"] svg.px { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 80%, transparent)) drop-shadow(0 3px 0 color-mix(in srgb, var(--accent) 35%, var(--background))); }
+  [data-mode="dark"] .pop { text-shadow: 0 0 10px var(--pc), 0 2px 0 var(--background); }
+  [data-mode="light"] #hud span { text-shadow: 1px 1px 0 color-mix(in srgb, var(--accent) 30%, var(--background)); }
+  [data-mode="light"] svg.px { filter: drop-shadow(3px 3px 0 color-mix(in srgb, var(--foreground) 80%, var(--background))); }
+  [data-mode="light"] .pop { text-shadow: 2px 2px 0 var(--foreground), -1px -1px 0 var(--background); }
 </style>
 <!-- three.js 0.180 and its bloom passes, as one global THREE. Game Vibes keeps
      three.min.js beside the games, since a page opened from a file can load a
@@ -42,7 +68,8 @@
 <script src="../three.min.js"></script>
 </head>
 <body>
-<div id="hud"><span>SCORE <span id="score">0</span></span><span>STAGE <span id="stage">1</span></span><span>BALLS <span id="lives">3</span></span><span class="dim" id="mode">MOUSE ×1</span><span class="dim">BEST <span id="best">—</span></span></div>
+<div id="hud"><span><i class="lbl up">1UP</i><span id="score">0</span></span><span><i class="lbl">STAGE</i><span id="stage">1</span></span><span><i class="lbl">BALLS</i><span id="lives">3</span></span><span class="dim" id="mode">MOUSE ×1</span><span><i class="lbl">HI-SCORE</i><span id="best">—</span></span></div>
+<div id="pops"></div>
 
 <div id="powers"></div>
 <div id="banner"></div>
@@ -50,7 +77,8 @@
 <div id="title" class="screen show"><div>
   <h1>ARCHANOID</h1>
   <p>Break every brick. Keep the ball in play with your paddle.</p>
-  <p><span class="key">Mouse</span> moves the paddle · <span class="key">Left Click / Z</span> launch &amp; laser · <span class="key">Right Click / X</span> magnet pull &amp; power-strike</p>
+  <p><span class="key">Mouse</span> moves the paddle · <span class="key">Left Click / Z</span> launch &amp; laser · <span class="key">Right Click / X</span> power-strike &amp; catch grip</p>
+  <p class="dim">Capsules fall straight down: chase the good ones, dodge <span class="key">D</span> (shrink) · <span class="key">F</span> is 2× score but a faster ball</p>
   <p class="dim">Click or Space to start · H for all controls</p>
   <p id="continue" class="key"></p>
   <button id="new-run-title" class="new-run" type="button" hidden>New Run</button>
@@ -77,7 +105,7 @@
   <table>
     <tr><td class="key">Mouse / Trackpad</td><td>Move the paddle (two-finger swipe works too)</td></tr>
     <tr><td class="key">Left Click / Z / Space</td><td>Launch the ball; hold to fire lasers (L)</td></tr>
-    <tr><td class="key">Right Click / X</td><td>Hold: magnet pulls capsules · tap as the ball lands: Power-Strike</td></tr>
+    <tr><td class="key">Right Click / X</td><td>Tap as the ball lands: Power-Strike · hold with Catch (C) active: Catch Grip holds the ball (Left Click releases)</td></tr>
     <tr><td class="key">Middle Click</td><td>Shock pulse: knocks nearby falling balls back up (cooldown)</td></tr>
     <tr><td class="key">G</td><td>Raw Mouse (pointer lock) on or off</td></tr>
     <tr><td class="key">M</td><td>Sound on or off</td></tr>
@@ -132,6 +160,7 @@ function themed(fallback) {
 }
 
 for (const [key, value] of Object.entries(PALETTE)) document.documentElement.style.setProperty(`--${key}`, value);
+document.documentElement.dataset.mode = PALETTE.mode;
 
 // Saved data. Storage can fail or hold junk; the game must still run.
 const saved = {
@@ -160,11 +189,10 @@ try {
   document.querySelector('.screen .dim').textContent = error.message;
   throw error;
 }
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));   // HiDPI past 1.5x costs fill rate the eye can't see
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = false;            // a second pass over every caster each frame; bevels and glow carry the depth
 document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -178,9 +206,6 @@ const _light = PALETTE.mode === 'light';
 scene.add(new THREE.HemisphereLight('#ffffff', PALETTE.background, _light ? 0.7 : 0.9));
 const sun = new THREE.DirectionalLight('#ffffff', _light ? 1.2 : 1.5);
 sun.position.set(6, 15, 8);
-sun.castShadow = true;
-sun.shadow.mapSize.set(1024, 1024);
-Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 50 });
 scene.add(sun);
 
 // Aim the camera down at a width × depth area around target, tilted from the horizontal, and back it
@@ -311,14 +336,14 @@ const LASER_COOLDOWN = [0, 0.34, 0.3, 0.13], LASER_SPEED = 26;
 
 // Brick kinds. hits: Infinity never breaks and doesn't count toward a clear. drop: capsule chance.
 const BRICK_TYPES = {
-  standard: { hits: 1, points: 50, drop: 0.35 },
-  armored: { hits: 2, points: 120, drop: 0.7 },
-  heavy: { hits: 3, points: 180, drop: 0.8 },
+  standard: { hits: 1, points: 50, drop: 0.06 },
+  armored: { hits: 2, points: 120, drop: 0.14 },
+  heavy: { hits: 3, points: 180, drop: 0.15 },
   gold: { hits: Infinity, points: 0, drop: 0 },
-  explosive: { hits: 1, points: 80, drop: 0.65, explode: true },
-  generator: { hits: 2, points: 250, drop: 1 },
-  regen: { hits: 3, points: 220, drop: 0.6, regen: true },
-  plate: { hits: 2, points: 150, drop: 0.6 },
+  explosive: { hits: 1, points: 80, drop: 0.14, explode: true },
+  generator: { hits: 2, points: 250, drop: 0.16 },
+  regen: { hits: 3, points: 220, drop: 0.14, regen: true },
+  plate: { hits: 2, points: 150, drop: 0.14 },
   boss: { hits: 30, points: 5000, drop: 0 },
 };
 const BRICK_LEGEND = { s: 'standard', a: 'armored', A: 'heavy', g: 'gold', x: 'explosive', c: 'generator', r: 'regen' };
@@ -387,10 +412,14 @@ const STAGES = [
 ];
 
 // Power-ups. Every one stacks with every other; a duplicate raises its tier or extends it.
-const PW_TYPES = ['E', 'L', 'M', 'P', 'C', 'B', 'Z', 'S', '+'];
-const PW_WEIGHT = { E: 14, L: 13, M: 14, P: 10, C: 10, B: 12, Z: 10, S: 10, '+': 3 };
-const PW_NAME = { E: 'EXPAND', L: 'LASER', M: 'MULTI', P: 'PIERCE', C: 'CATCH', B: 'BARRIER', Z: 'ZAP', S: 'CHRONO', '+': 'LIFE' };
-const PITY = 4;                                         // after this many kills without a drop, the next one drops
+// D and F are the risky ones (~18% of drops): D shrinks the paddle, F doubles score but speeds the ball.
+const PW_TYPES = ['E', 'L', 'M', 'P', 'C', 'B', 'Z', 'S', '+', 'D', 'F'];
+const PW_WEIGHT = { E: 14, L: 13, M: 14, P: 10, C: 10, B: 12, Z: 10, S: 10, '+': 3, D: 12, F: 11 };
+const PW_NAME = { E: 'EXPAND', L: 'LASER', M: 'MULTI', P: 'PIERCE', C: 'CATCH', B: 'BARRIER', Z: 'ZAP', S: 'CHRONO', '+': 'LIFE', D: 'SHRINK', F: 'FRENZY 2×' };
+const HAZARDS = new Set(['D', 'F']);
+const PITY = 16;                                        // after this many kills without a drop, the next one drops
+const MAX_CAPSULES = 3, CAPSULE_FALL = 3.1;            // capsules fall straight down, never toward the paddle
+const SHRINK = 0.68, SHRINK_TIME = 10, FRENZY_TIME = 14, FRENZY_KICK = 1.18, FRENZY_SPEED_MAX = 15;
 
 // Kept for later work: the game calls these.
 const hooks = {
@@ -411,7 +440,7 @@ function makeWorld() {
     lasers: Array.from({ length: 48 }, () => ({ alive: false, x: 0, y: 0 })),
     orbs: Array.from({ length: 10 }, () => ({ alive: false, x: 0, y: 0, vx: 0, vy: 0 })),
     barrier: 0, pierceT: 0, pierceN: 0, catchT: 0, zapT: 0, zapN: 0, slowT: 0, slowN: 0, timeScale: 1, _zapping: false, _zapId: 0,
-    substeps: 0, probe: null, emit() {},
+    grip: false, substeps: 0, probe: null, emit() {},
   };
 }
 
@@ -666,7 +695,7 @@ function substep(w, b, h, px) {
         normalizeBall(b);
         b.y = p.y + Math.sqrt(Math.max(0, (R + p.hh) ** 2 - ex * ex)) + 1e-4;
         w.emit('paddle', { ball: b, offset });
-        if (w.catchT > 0) { b.docked = true; b.dockOffset = clamp(rel, -p.hw, p.hw); w.emit('catch', { ball: b }); }
+        if (w.catchT > 0 && w.grip) { b.docked = true; b.dockOffset = clamp(rel, -p.hw, p.hw); w.emit('catch', { ball: b }); }
       } else {                                           // clipped the end below its middle: knocked aside
         const n = ex !== 0 ? Math.sign(ex) : Math.sign(rel) || 1;
         b.x = px + n * (seg + Math.sqrt(Math.max(0, (R + p.hh) ** 2 - ey * ey)) + 1e-4);
@@ -813,7 +842,7 @@ let stageIndex = 0, lives = START_LIVES, combo = 0, dockTimer = 0, keyVel = 0;
 let rawMouse = saved.get('rawMouse', false), inputMode = 'mouse', _rawExiting = false;
 let frameNo = 0, lastPointerLagFrames = 0, _lagPending = false, _lagFrame = 0, _stepSubsteps = 0, substepsPerFrame = 0;
 const _xHistory = [];                                  // {t, x}: recent paddle positions, for its velocity
-let expandTier = 0, laserTier = 0, laserCd = 0, sinceDrop = 0, hitStop = 0, mouseHeld = false, bannerT = 0, recoil = 0, gameTime = 0;
+let expandTier = 0, laserTier = 0, laserCd = 0, sinceDrop = 0, stageDrops = 0, shrinkT = 0, frenzyT = 0, hitStop = 0, mouseHeld = false, bannerT = 0, recoil = 0, gameTime = 0;
 let composer = null, rightHeld = false, strikeWindow = 0, strikeCd = 0, pulseCd = 0, powerStrikeCount = 0, lastHitBall = null, lastHitAge = 9;
 
 let paddleMesh, ballMeshes = [], haloMeshes = [], brickMeshes = [], brickColors;
@@ -836,9 +865,13 @@ function measurePaddleVel(now = performance.now()) {
 function markLag() { if (!_lagPending) { _lagPending = true; _lagFrame = frameNo; } }
 
 const canvas = renderer.domElement;
-const travelPerPixel = () => (2 * paddleMaxX(world)) / (canvas.getBoundingClientRect().width * (1 - 2 * POINTER_MARGIN) || 1);
+// the canvas fills the window, so its box only changes on resize: read it then, never per pointer event
+let _rect = { left: 0, width: innerWidth };
+const cacheRect = () => { const r = canvas.getBoundingClientRect(); _rect = { left: r.left, width: r.width }; };
+addEventListener('resize', cacheRect);
+const travelPerPixel = () => (2 * paddleMaxX(world)) / (_rect.width * (1 - 2 * POINTER_MARGIN) || 1);
 function pointerToX(clientX) {
-  const r = canvas.getBoundingClientRect(), span = r.width * (1 - 2 * POINTER_MARGIN) || 1;
+  const r = _rect, span = r.width * (1 - 2 * POINTER_MARGIN) || 1;
   const t = clamp((clientX - r.left - r.width * POINTER_MARGIN) / span, 0, 1);
   return -paddleMaxX(world) + 2 * paddleMaxX(world) * t;
 }
@@ -968,12 +1001,15 @@ const SHARDS = 520, RINGS = 72, BOLTS = 32, BOLT_SEGS = 7, TETHERS = 64, DUST = 
 const shard = { pos: new Float32Array(SHARDS * 3), vel: new Float32Array(SHARDS * 3), rot: new Float32Array(SHARDS * 3), spin: new Float32Array(SHARDS * 3), life: new Float32Array(SHARDS), max: new Float32Array(SHARDS), size: new Float32Array(SHARDS) };
 const ring = { x: new Float32Array(RINGS), y: new Float32Array(RINGS), z: new Float32Array(RINGS), r0: new Float32Array(RINGS), r1: new Float32Array(RINGS), life: new Float32Array(RINGS), max: new Float32Array(RINGS), col: Array.from({ length: RINGS }, () => new THREE.Color()) };
 const bolt = { x0: new Float32Array(BOLTS), y0: new Float32Array(BOLTS), x1: new Float32Array(BOLTS), y1: new Float32Array(BOLTS), life: new Float32Array(BOLTS) };
-let shardCursor = 0, ringCursor = 0, boltCursor = 0, shardActive = 0;
+let shardCursor = 0, ringCursor = 0, boltCursor = 0, shardActive = 0, ringActive = 0, _shardsNew = false, _ringsNew = false;
 const _dummy = new THREE.Object3D(), _c = new THREE.Color(), _c2 = new THREE.Color(), _bg = new THREE.Color(PALETTE.background), _black = new THREE.Color(0, 0, 0);
 const FX = {};                                          // named effect colours, all from PALETTE
 
+// live particles are kept packed in [0, pActive): only that slice is simulated, uploaded and drawn
 function emitP(x, y, z, vx, vy, vz, color, size, life, grav = 0, drag = 1.5) {
-  const i = pCursor; pCursor = (pCursor + 1) % PMAX;
+  let i;
+  if (pActive < PMAX) i = pActive++;
+  else { i = pCursor; pCursor = (pCursor + 1) % PMAX; }      // full: recycle the oldest-ish slot
   pPos[i * 3] = x; pPos[i * 3 + 1] = y; pPos[i * 3 + 2] = z;
   pVel[i * 3] = vx; pVel[i * 3 + 1] = vy; pVel[i * 3 + 2] = vz;
   pCol[i * 3] = color.r; pCol[i * 3 + 1] = color.g; pCol[i * 3 + 2] = color.b;
@@ -1000,11 +1036,13 @@ function shards(x, y, count, color, speed = 5) {
     shardMesh.setColorAt(k, color);
   }
   shardMesh.instanceColor.needsUpdate = true;
+  _shardsNew = true;
 }
 function ringAt(x, y, h, r0, r1, color, life = 0.45) {
   const k = ringCursor; ringCursor = (ringCursor + 1) % RINGS;
   ring.x[k] = x; ring.y[k] = h; ring.z[k] = -y; ring.r0[k] = r0; ring.r1[k] = r1; ring.max[k] = ring.life[k] = life;
   ring.col[k].copy(color);
+  _ringsNew = true;
 }
 function boltAt(x0, y0, x1, y1) {
   const k = boltCursor; boltCursor = (boltCursor + 1) % BOLTS;
@@ -1030,12 +1068,25 @@ function spawnCapsule(x, y, type) {
   c.mesh.material = capsuleMats[type];
   ringAt(x, y, 0.4, 0.1, 1.2, FX.pw[type], 0.4);
 }
-function pickType() {
+function pickType(noHazard = false) {
+  const weight = t => (t === '+' && lives >= 6) || (noHazard && HAZARDS.has(t)) ? 0 : PW_WEIGHT[t];
   let total = 0;
-  for (const t of PW_TYPES) total += t === '+' && lives >= 6 ? 0 : PW_WEIGHT[t];
+  for (const t of PW_TYPES) total += weight(t);
   let r = random() * total;
-  for (const t of PW_TYPES) { const wgt = t === '+' && lives >= 6 ? 0 : PW_WEIGHT[t]; if ((r -= wgt) < 0) return t; }
+  for (const t of PW_TYPES) if ((r -= weight(t)) < 0) return t;
   return 'E';
+}
+// a brick's drop roll; the first capsule of each stage is always a reward, never a hazard
+function rollDrop(brick) {
+  const chance = BRICK_TYPES[brick.type].drop;
+  if (!(chance > 0)) return null;
+  sinceDrop++;
+  if (capsules.filter(c => c.alive).length >= MAX_CAPSULES) return null;
+  if (random() >= chance && sinceDrop < PITY) return null;
+  sinceDrop = 0;
+  const type = pickType(stageDrops === 0);
+  stageDrops++;
+  return type;
 }
 function applyPowerup(type) {
   const w = world;
@@ -1060,6 +1111,18 @@ function applyPowerup(type) {
   else if (type === 'B') w.barrier = Math.min(3, w.barrier + 1);
   else if (type === 'Z') { w.zapN = w.zapT > 0 ? Math.min(3, w.zapN + 1) : 1; w.zapT = Math.min(30, w.zapT + 10); }
   else if (type === 'S') { w.slowN = w.slowT > 0 ? Math.min(3, w.slowN + 1) : 1; w.slowT = Math.min(30, w.slowT + 10); }
+  else if (type === 'D') {
+    // hazard: lose an Expand tier, or narrow the base paddle for a while
+    if (expandTier > 0) expandTier--; else shrinkT = Math.min(20, shrinkT + SHRINK_TIME);
+    recoil = 0.3; shake = Math.max(shake, 0.25);
+    sound(220, 0.18, 'square', 110, 0.12); setTimeout(() => sound(165, 0.25, 'square', 82, 0.12), 120);
+    popup(paddle.x, paddle.y + 1, 'SHRINK!', FX.pw.D, true);
+  }
+  else if (type === 'F') {
+    frenzyT = Math.min(28, frenzyT + FRENZY_TIME);
+    for (const b of w.balls) { b.speed = Math.min(b.speed * FRENZY_KICK, FRENZY_SPEED_MAX); if (!b.docked) normalizeBall(b); }
+    popup(paddle.x, paddle.y + 1, 'FRENZY 2×!', FX.pw.F, true);
+  }
   else if (type === '+') {
     lives++;
     for (let i = 0; i < 90; i++) emitP(paddle.x + rr(0.4), 0.4, -paddle.y, rr(2.5), 7 + Math.random() * 5, rr(1.5), FX.rainbow[i % FX.rainbow.length], 0.28, 1.4, -9, 0.5);
@@ -1068,7 +1131,8 @@ function applyPowerup(type) {
   const col = FX.pw[type];
   ringAt(paddle.x, paddle.y, 0.3, 0.3, 3 + paddle.hw, col, 0.5);
   for (let i = 0; i < 30; i++) emitP(paddle.x + rr(paddle.hw), 0.35, -paddle.y + rr(0.2), rr(1), 2 + Math.random() * 4, rr(1), col, 0.22, 0.6, -4);
-  chord(523 * (1 + PW_TYPES.indexOf(type) * 0.06));
+  if (type !== 'D') chord(523 * (1 + PW_TYPES.indexOf(type) * 0.06));
+  if (!HAZARDS.has(type)) popup(paddle.x, paddle.y + 1, type === 'L' ? `LASER ×${laserTier}!` : `${PW_NAME[type]}!`, col);
 }
 // Kinetic Power-Strike: the struck ball's next brick hit deals +1 damage and bonus points; speed unchanged.
 function powerStrike(b) {
@@ -1078,6 +1142,7 @@ function powerStrike(b) {
   sound(70, 0.25, 'sine', 40, 0.3); sound(880, 0.08, 'square', 1760, 0.06); noise(0.08, 0.15, 900);
   shake = Math.max(shake, 0.15);
   ringAt(b.x, paddle.y, 0.3, 0.3, 2.6, FX.strike, 0.4);
+  popup(b.x, paddle.y + 0.8, 'POWER STRIKE!', FX.strike, true);
   for (let i = 0; i < 34; i++) emitP(b.x + rr(0.3), 0.35, -paddle.y, rr(3), 4 + Math.random() * 6, -Math.random() * 2, FX.strike, 0.26, 0.55, -9);
 }
 function shockPulse() {
@@ -1131,9 +1196,11 @@ function onWorldEvent(type, data) {
       ringAt(brick.x, brick.y, 0.3, 0.3, brick.type === 'boss' ? 9 : 1.6, col, 0.45);
       if (brick.type === 'boss') { hitStop = 0.12; shake = 0.8; noise(0.9, 0.3, 400); chord(196, 'sawtooth'); fireworks(8); }
       // drops: the brick's own chance, and a pity drop after PITY dry kills
-      const chance = BRICK_TYPES[brick.type].drop;
-      sinceDrop++;
-      if (chance > 0 && (random() < chance || sinceDrop >= PITY)) { sinceDrop = 0; spawnCapsule(brick.x, brick.y, pickType()); }
+      const drop = rollDrop(brick);
+      if (drop) spawnCapsule(brick.x, brick.y, drop);
+      const pts = BRICK_TYPES[brick.type].points * multiplier();
+      popup(brick.x, brick.y, `+${pts}`, col, brick.type === 'boss');
+      if (combo > 0 && combo % 5 === 0) popup(brick.x, brick.y + 0.8, `${multiplier()}× COMBO!`, FX.strike, true);
       hooks.brickDestroyed(brick, data.ball);
     } else if (brick.hits === Infinity) {
       sound(1760, 0.08, 'sine', 1660, 0.07);
@@ -1212,6 +1279,7 @@ function onWorldEvent(type, data) {
     burst(data.x, data.y, 0.4, 36, FX.orb, 7, 0.45, 0.24, 4);
   } else if (type === 'strikeHit') {
     score += 150 * multiplier();
+    popup(data.brick.x, data.brick.y + 0.6, `+${150 * multiplier()}`, FX.strike, true);
     ringAt(data.brick.x, data.brick.y, 0.4, 0.3, 2.4, FX.strike, 0.4);
     burst(data.brick.x, data.brick.y, 0.4, 26, FX.strike, 8, 0.5, 0.26, 4);
     noise(0.12, 0.16, 1800);
@@ -1221,7 +1289,7 @@ function onWorldEvent(type, data) {
   }
 }
 world.emit = onWorldEvent;
-const multiplier = () => 1 + Math.min(4, Math.floor(combo / 5));
+const multiplier = () => (1 + Math.min(4, Math.floor(combo / 5))) * (frenzyT > 0 ? 2 : 1);
 
 // ---- build ----------------------------------------------------------------------
 function mix(a, b, t) { return new THREE.Color(a).lerp(new THREE.Color(b), t); }
@@ -1245,6 +1313,22 @@ function brickFace(g, w, h, extra) {
   extra?.(g, w, h);
 }
 
+// A 5x7 bitmap arcade font. Each glyph: its character, then 7 rows as base-32 digits of 5 bits.
+const PIXEL_FONT = Object.fromEntries('Aehhvhhh Buhhuhhu Cehggghe Duhhhhhu Evgguggv Fvgguggg Gehgnhhf Hhhhvhhh Ie44444e J72222ic Khikokih Lggggggv Mhrllhhh Nhhpljhh Oehhhhhe Puhhuggg Qehhhlid Ruhhukih Sfgge11u Tv444444 Uhhhhhhe Vhhhhha4 Whhhllla Xhha4ahh Yhha4444 Zv1248gv 0ehjlphe 14c4444e 2eh1248v 3v2421he 426aiv22 5vgu11he 668guhhe 7v124888 8ehhehhe 9ehhf12c !4444404 -000v000 —000v000 ·0004000 /11248gg ×0ha4ah0 :0400040'.split(' ').map(g => [[...g][0], [...g.slice([...g][0].length)].map(d => parseInt(d, 32))]));
+// Draws el's text as crisp pixel blocks; the text itself stays in the element for tests and screen readers.
+function pixelize(el) {
+  const raw = el.textContent, text = raw.toUpperCase();
+  let d = '', x = 0;
+  for (const ch of text) {
+    const rows = PIXEL_FONT[ch];
+    if (rows) rows.forEach((bits, y) => { for (let b = 0; b < 5; b++) if (bits & (16 >> b)) d += `M${x + b} ${y}h1v1h-1z`; });
+    x += 6;
+  }
+  const w = Math.max(1, x - 1);
+  el.innerHTML = `<span class="px-text"></span><svg class="px" aria-hidden="true" viewBox="0 0 ${w} 7" style="width:${(w / 7).toFixed(3)}em" shape-rendering="crispEdges"><path fill="currentColor" d="${d}"/></svg>`;
+  el.firstChild.textContent = raw;
+}
+
 let floorMat, wingMeshes = [], turretMeshes = [], podMeshes = [], coreStrip, capsuleMats = {}, laserMeshes = [], orbMeshes = [], barrierMeshes = [];
 let portalMeshes = [], bumperMeshes = [], railMeshes = [], aimDots = [], bossGroup, bossCore, bossRings = [], brickTex = {};
 
@@ -1260,7 +1344,7 @@ function build() {
     regen: fx(PALETTE.green), laser: fx(PALETTE.red), orb: fx(PALETTE.red), lost: fx(PALETTE.red), trail: fx(PALETTE.cyan), chrono: fx(PALETTE.magenta),
     thrust: fx(PALETTE.orange), strike: fx(PALETTE.yellow), magnet: fx(PALETTE.green), dust: DARK ? mix(PALETTE.muted, PALETTE.foreground, 0.4) : mix(PALETTE.muted, PALETTE.background, 0.1),
   });
-  FX.pw = { E: fx(PALETTE.blue), L: fx(PALETTE.red), M: fx(PALETTE.cyan), P: fx(PALETTE.orange), C: fx(PALETTE.green), B: fx(PALETTE.accent), Z: fx(PALETTE.yellow), S: fx(PALETTE.magenta), '+': fx(PALETTE.green) };
+  FX.pw = { E: fx(PALETTE.blue), L: fx(PALETTE.red), M: fx(PALETTE.cyan), P: fx(PALETTE.orange), C: fx(PALETTE.green), B: fx(PALETTE.accent), Z: fx(PALETTE.yellow), S: fx(PALETTE.magenta), '+': fx(PALETTE.green), D: fx(mix(PALETTE.red, PALETTE.foreground, DARK ? 0 : 0.2)), F: fx(mix(PALETTE.yellow, PALETTE.orange, 0.35)) };
 
   const outer = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshBasicMaterial({ color: PALETTE.background }));
   outer.rotation.x = -Math.PI / 2;
@@ -1280,11 +1364,6 @@ function build() {
   floor.rotation.x = -Math.PI / 2;
   floor.position.z = -1;
   scene.add(floor);
-  const shadows = new THREE.Mesh(floor.geometry, new THREE.ShadowMaterial({ opacity: 0.3 }));
-  shadows.rotation.x = -Math.PI / 2;
-  shadows.position.set(0, 0.005, -1);
-  shadows.receiveShadow = true;
-  scene.add(shadows);
 
   // beveled architectural frame
   const wallMat = new THREE.MeshStandardMaterial({ color: mix(PALETTE.muted, PALETTE.foreground, DARK ? 0.25 : 0.45), roughness: 0.35, metalness: 0.35 });
@@ -1457,7 +1536,14 @@ function build() {
     const tex = canvasTex(256, 128, (g, w, h) => {
       g.fillStyle = css(FX.pw[t]); g.fillRect(0, 0, w, h);
       g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(0, h * 0.18, w, h * 0.12);
-      g.fillStyle = 'rgba(0,0,0,0.3)'; for (let b = 0; b < 1 + idx % 3; b++) g.fillRect(0, h * (0.72 + b * 0.08), w, h * 0.04);
+      if (t === 'D') {           // warning band: diagonal hazard stripes and down-chevrons
+        g.fillStyle = css(PALETTE.yellow); g.fillRect(0, 0, w, h * 0.3); g.fillRect(0, h * 0.7, w, h * 0.3);
+        g.fillStyle = css(DARK ? PALETTE.background : PALETTE.foreground);
+        for (let x = -h; x < w + h; x += 32) for (const y0 of [0, h * 0.7]) { g.beginPath(); g.moveTo(x, y0 + h * 0.3); g.lineTo(x + 14, y0 + h * 0.3); g.lineTo(x + 14 + h * 0.3, y0); g.lineTo(x + h * 0.3, y0); g.fill(); }
+      } else if (t === 'F') {    // gold double chevrons
+        g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 7;
+        for (let x = 12; x < w; x += 40) for (const dy of [0, 0]) { g.beginPath(); g.moveTo(x, h * 0.08); g.lineTo(x + 14, h * 0.2); g.lineTo(x, h * 0.32); g.moveTo(x, h * 0.68); g.lineTo(x + 14, h * 0.8); g.lineTo(x, h * 0.92); g.stroke(); }
+      } else { g.fillStyle = 'rgba(0,0,0,0.3)'; for (let b = 0; b < 1 + idx % 3; b++) g.fillRect(0, h * (0.72 + b * 0.08), w, h * 0.04); }
       g.font = 'bold 76px ui-monospace, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
       for (const x of [w * 0.25, w * 0.75]) {
         g.lineWidth = 10; g.strokeStyle = css(DARK ? PALETTE.background : PALETTE.foreground); g.strokeText(t, x, h * 0.54);
@@ -1535,12 +1621,16 @@ function build() {
   if (DARK) {
     composer = new THREE.EffectComposer(renderer);
     composer.addPass(new THREE.RenderPass(scene, camera));
-    composer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.75, 0.45, 0.62));
+    // bloom is a blur: computed at half the canvas resolution it looks the same at a quarter of the fill cost
+    const bloom = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.75, 0.45, 0.62);
+    const bloomSize = bloom.setSize.bind(bloom);
+    bloom.setSize = (w, h) => bloomSize(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)));
+    composer.addPass(bloom);
     composer.addPass(new THREE.OutputPass());
   }
 
   // HUD stack pills, one per lasting power-up
-  for (const t of ['E', 'L', 'B', 'P', 'C', 'Z', 'S']) {
+  for (const t of ['E', 'L', 'B', 'P', 'C', 'Z', 'S', 'D', 'F']) {
     const el = document.createElement('span');
     el.className = 'pill';
     el.style.setProperty('--pc', css(FX.pw[t]));
@@ -1550,10 +1640,18 @@ function build() {
     pills[t] = { el, label: el.querySelector('i'), bar: el.querySelector('s'), text: '' };
   }
   setRawMouse(rawMouse);
+  for (const h of document.querySelectorAll('.screen h1:not(#over-title)')) pixelize(h);
+  for (let i = 0; i < POPS; i++) {
+    const el = document.createElement('div');
+    el.className = 'pop'; el.hidden = true;
+    $('pops').append(el);
+    _pops.push({ el, x: 0, y: 0, t: 0, life: 1, text: '', color: '' });
+  }
 }
 const pills = {};
 
 function resized() {
+  cacheRect();
   fitCamera(ARENA_HALF_W * 2 + 1.6, ARENA_HALF_H * 2 + 1.4, { tilt: 1.1, target: [0, 0, -0.2], margin: 0.97 });
   pUniforms.uScale.value = innerHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * Math.PI / 360));
   composer?.setSize(innerWidth, innerHeight);
@@ -1593,10 +1691,12 @@ function loadStage(index) {
     if (r) { m.scale.x = ARENA_HALF_W * 2 - 1.2; m.position.set(0, 0.03, -(r.y - BRICK_H / 2 - 0.08)); }
   });
   for (const c of capsules) c.alive = false;
+  stageDrops = 0;
   serveBall();
   bannerT = 3.2;
   $('banner').innerHTML = `<small>STAGE ${index + 1} / ${STAGES.length}</small><b></b><span></span>`;
   $('banner').querySelector('b').textContent = STAGES[index].name;
+  pixelize($('banner').querySelector('b'));
   $('banner').querySelector('span').textContent = STAGES[index].hint;
   hooks.stageStart(index);
 }
@@ -1618,7 +1718,7 @@ function reset() {
   expandTier = clamp(run?.E ?? 0, 0, 3);
   laserTier = clamp(run?.L ?? 0, 0, 3);
   Object.assign(world, { barrier: clamp(run?.B ?? 0, 0, 3), pierceT: 0, pierceN: 0, catchT: 0, zapT: 0, zapN: 0, slowT: 0, slowN: 0, timeScale: 1 });
-  keyVel = 0; sinceDrop = 0; hitStop = 0; laserCd = 0;
+  keyVel = 0; sinceDrop = 0; hitStop = 0; laserCd = 0; shrinkT = 0; frenzyT = 0;
   paddle.hw = PADDLE_HALF_W * EXPAND[expandTier];
   setPaddleX(0, null);
   paddle.prevX = paddle.x;
@@ -1645,7 +1745,12 @@ function update(dt) {
     if (move === 0 && Math.abs(keyVel) < 0.3) keyVel = 0;
   }
   paddle.vel = measurePaddleVel();
-  const targetHw = PADDLE_HALF_W * EXPAND[expandTier];
+  shrinkT = Math.max(0, shrinkT - dt);
+  if (frenzyT > 0 && (frenzyT -= dt) <= 0) {            // frenzy over: balls drop back under the rally ceiling
+    frenzyT = 0;
+    for (const b of world.balls) if (b.speed > b.maxSpeed) { b.speed = b.maxSpeed; if (!b.docked) normalizeBall(b); }
+  }
+  const targetHw = PADDLE_HALF_W * EXPAND[expandTier] * (shrinkT > 0 ? SHRINK : 1);
   if (paddle.hw !== targetHw) {
     paddle.hw = Math.abs(paddle.hw - targetHw) < 0.003 ? targetHw : THREE.MathUtils.damp(paddle.hw, targetHw, 9, dt);
     paddle.x = paddle.prevX = clamp(paddle.x, -paddleMaxX(world), paddleMaxX(world));
@@ -1661,7 +1766,9 @@ function update(dt) {
   }
 
   if (!docked) tapLaunch = false;
-  // Button 2: a press opens a ~170ms Power-Strike window (or strikes a ball that just landed); holding pulls capsules
+  // Button 2: a press opens a ~170ms Power-Strike window (or strikes a ball that just landed);
+  // holding it while Catch is active clamps landing balls to the paddle (Catch Grip)
+  world.grip = rightHeld || isHeld('strike');
   strikeWindow = Math.max(0, strikeWindow - dt); strikeCd = Math.max(0, strikeCd - dt); pulseCd = Math.max(0, pulseCd - dt); lastHitAge += dt;
   if ((wasClicked(2) || wasPressed('strike')) && strikeCd <= 0) {
     if (lastHitBall && lastHitAge < 0.17 && !lastHitBall.docked && world.balls.includes(lastHitBall)) powerStrike(lastHitBall);
@@ -1676,9 +1783,7 @@ function update(dt) {
 
   for (const c of capsules) {
     if (!c.alive) continue;
-    c.y -= 3.1 * dt;
-    const magnet = (world.catchT > 0 ? 3.2 : 0) + (rightHeld || isHeld('strike') ? (world.catchT > 0 ? 5 : 2.6) : 0);
-    if (magnet && c.y < 3) c.x += clamp(paddle.x - c.x, -1, 1) * magnet * dt;           // magnet field
+    c.y -= CAPSULE_FALL * dt;                            // straight down: the player goes to it, or dodges it
     if (Math.abs(c.x - paddle.x) < paddle.hw + 0.4 && Math.abs(c.y - paddle.y) < paddle.hh + 0.3) { c.alive = false; applyPowerup(c.type); }
     else if (c.y < -ARENA_HALF_H - 1) c.alive = false;
   }
@@ -1692,6 +1797,7 @@ function update(dt) {
     expandTier = Math.max(0, expandTier - 1);
     laserTier = Math.max(0, laserTier - 1);
     Object.assign(world, { pierceT: 0, catchT: 0, zapT: 0, slowT: 0 });
+    frenzyT = 0;
     if (lives <= 0) { clearRun(); return endRound(false, { detail: `Score ${formatScore(score)} · Stage ${stageIndex + 1} ${STAGES[stageIndex].name}` }); }
     serveBall();
   }
@@ -1702,11 +1808,16 @@ function update(dt) {
 let _cursor = null;
 function drawEffects(dt) {
   // particles
-  let n = 0;
-  for (let i = 0; i < PMAX; i++) {
-    if (pLife[i] <= 0) { if (pAlpha[i] !== 0) { pAlpha[i] = 0; pSize[i] = 0; } continue; }
-    n++;
+  for (let i = 0; i < pActive; i++) {
     pLife[i] -= dt;
+    if (pLife[i] <= 0) {                       // swap the last live particle into this slot
+      const l = --pActive;
+      if (i !== l) {
+        for (const a of [pPos, pVel, pCol]) { a[i * 3] = a[l * 3]; a[i * 3 + 1] = a[l * 3 + 1]; a[i * 3 + 2] = a[l * 3 + 2]; }
+        pLife[i] = pLife[l]; pMax[i] = pMax[l]; pS0[i] = pS0[l]; pGrav[i] = pGrav[l]; pDrag[i] = pDrag[l];
+      }
+      pLife[l] = 0; i--; continue;
+    }
     const k = Math.exp(-pDrag[i] * dt), j = i * 3;
     pVel[j] *= k; pVel[j + 1] = pVel[j + 1] * k + pGrav[i] * dt; pVel[j + 2] *= k;
     pPos[j] += pVel[j] * dt; pPos[j + 1] += pVel[j + 1] * dt; pPos[j + 2] += pVel[j + 2] * dt;
@@ -1715,11 +1826,18 @@ function drawEffects(dt) {
     pAlpha[i] = DARK ? f : Math.min(1, f * 1.6);
     pSize[i] = pS0[i] * (0.35 + 0.65 * f);
   }
-  pActive = n;
-  for (const name of ['position', 'pcolor', 'psize', 'palpha']) pGeo.attributes[name].needsUpdate = true;
+  if (pCursor >= pActive) pCursor = 0;
+  pGeo.setDrawRange(0, pActive);
+  if (pActive) for (const name of ['position', 'pcolor', 'psize', 'palpha']) {
+    const a = pGeo.attributes[name];
+    a.clearUpdateRanges(); a.addUpdateRange(0, pActive * a.itemSize); a.needsUpdate = true;
+  }
 
-  // shards
+  // shards: skipped entirely while none fly
+  const shardsWere = shardActive;
   shardActive = 0;
+  if (shardsWere || _shardsNew) {
+  _shardsNew = false;
   for (let i = 0; i < SHARDS; i++) {
     if (shard.life[i] <= 0) continue;
     shard.life[i] -= dt;
@@ -1737,12 +1855,18 @@ function drawEffects(dt) {
     shardMesh.setMatrixAt(i, _dummy.matrix);
   }
   shardMesh.instanceMatrix.needsUpdate = true;
+  }
 
   // rings: grow and fade (to black when added, toward the floor when blended)
+  const ringsWere = ringActive;
+  ringActive = 0;
+  if (ringsWere || _ringsNew) {
+  _ringsNew = false;
   for (let i = 0; i < RINGS; i++) {
     if (ring.life[i] <= 0) continue;
     ring.life[i] -= dt;
     if (ring.life[i] <= 0) { _dummy.scale.setScalar(0); _dummy.rotation.set(0, 0, 0); _dummy.updateMatrix(); ringMesh.setMatrixAt(i, _dummy.matrix); continue; }
+    ringActive++;
     const f = ring.life[i] / ring.max[i], r = ring.r1[i] + (ring.r0[i] - ring.r1[i]) * f * f;
     _dummy.position.set(ring.x[i], ring.y[i], ring.z[i]);
     _dummy.rotation.set(0, 0, 0);
@@ -1753,6 +1877,7 @@ function drawEffects(dt) {
   }
   ringMesh.instanceMatrix.needsUpdate = true;
   ringMesh.instanceColor.needsUpdate = true;
+  }
 
   // lightning bolts: re-jagged every frame
   const bp = boltLines.geometry.attributes.position, bc = boltLines.geometry.attributes.color;
@@ -1772,7 +1897,7 @@ function drawEffects(dt) {
     }
   }
   boltLines.geometry.setDrawRange(0, seg * 2);
-  bp.needsUpdate = bc.needsUpdate = true;
+  if (seg) bp.needsUpdate = bc.needsUpdate = true;
 
   // shield tethers from each live generator to the bricks it guards
   const tp = tetherLines.geometry.attributes.position, tc = tetherLines.geometry.attributes.color;
@@ -1785,7 +1910,7 @@ function drawEffects(dt) {
     tn++;
   }
   tetherLines.geometry.setDrawRange(0, tn * 2);
-  tp.needsUpdate = tc.needsUpdate = true;
+  if (tn) tp.needsUpdate = tc.needsUpdate = true;
 
   // ambient dust drifts slowly
   const dp = dustGeo.attributes.position;
@@ -1824,13 +1949,11 @@ function draw(dt) {
     if (speed > 25 && Math.random() < 0.6) emitP(paddle.x - Math.sign(paddle.vel) * paddle.hw, 0.3, -paddle.y, -paddle.vel * 0.15 + rr(1), Math.random() * 3, rr(1), FX.paddle, 0.16, 0.35, -6);
   }
 
-  // magnet field arcs while Button 2 is held
-  if (playing && (rightHeld || isHeld('strike'))) {
-    for (let k = 0; k < 6; k++) {
-      const s = Math.random() < 0.5 ? -1 : 1, u = Math.random(), x0 = paddle.x + s * paddle.hw;
-      emitP(x0 - s * u * paddle.hw * 0.9, 0.3 + Math.sin(u * Math.PI) * 1.2, -paddle.y - 0.2, -s * 1.5, 0.5, -1.5 - Math.random(), FX.magnet, 0.2, 0.35, 0, 1);
-    }
-  }
+  // Catch Grip: an energy clamp along the paddle top while Button 2 is held with Catch active
+  const gripping = playing && world.catchT > 0 && world.grip;
+  coreStrip.material.emissive.set(gripping ? FX.pw.C : PALETTE.cyan);
+  coreStrip.material.emissiveIntensity = (DARK ? 1.6 : 0.5) * (gripping ? 1.6 + 0.4 * Math.sin(t * 20) : 1);
+  if (gripping) for (let k = 0; k < 3; k++) emitP(paddle.x + rr(paddle.hw * 0.9), 0.5, -paddle.y, rr(0.3), 0.8 + Math.random(), rr(0.2), FX.pw.C, 0.16, 0.25, 0, 2);
   // balls, comet trails, auras, chrono rings
   const trailCol = world.pierceT > 0 ? FX.pierce : world.zapT > 0 ? FX.zap : FX.trail;
   ballMeshes.forEach((m, i) => {
@@ -1921,11 +2044,47 @@ function draw(dt) {
   if (cursor !== _cursor) { _cursor = cursor; document.body.style.cursor = cursor; canvas.style.cursor = cursor; }
 
   bannerT = Math.max(0, bannerT - (playing ? dt : 0));
-  $('banner').classList.toggle('show', bannerT > 0 && playing);
-  $('stage').textContent = stageIndex + 1;
-  $('lives').textContent = Math.max(0, lives);
-  $('mode').textContent = `${(rawMouse && locked() ? 'raw' : inputMode).toUpperCase()} ×${multiplier()}`;
+  setUI('banner', 'show', bannerT > 0 && playing);
+  setUI('stage', 'text', String(stageIndex + 1));
+  setUI('lives', 'text', String(Math.max(0, lives)));
+  setUI('mode', 'text', `${(rawMouse && locked() ? 'raw' : inputMode).toUpperCase()} ×${multiplier()}`);
   drawPills();
+  drawPopups(dt);
+}
+
+// The DOM is touched only when a shown value changes.
+const _ui = {};
+function setUI(id, kind, value) {
+  const key = id + kind;
+  if (_ui[key] === value) return;
+  _ui[key] = value;
+  if (kind === 'text') $(id).textContent = value; else $(id).classList.toggle(kind, value);
+}
+
+// Floating arcade callouts: a fixed pool of 12, placed by projecting the world point to the screen.
+const POPS = 12, _pops = [], _pv = new THREE.Vector3();
+let _popCursor = 0;
+function popup(x, y, text, color = FX.paddle, big = false) {
+  const p = _pops[_popCursor]; _popCursor = (_popCursor + 1) % POPS;
+  if (!p) return;
+  _pv.set(x, 0.6, -y).project(camera);
+  p.x = (_pv.x * 0.5 + 0.5) * innerWidth; p.y = (0.5 - _pv.y * 0.5) * innerHeight;
+  p.t = 0; p.life = big ? 1.3 : 0.9;
+  if (p.text !== text) { p.text = text; p.el.textContent = text; }
+  const c = css(color);
+  if (p.color !== c) { p.color = c; p.el.style.setProperty('--pc', c); }
+  p.el.classList.toggle('big', big);
+  p.el.hidden = false;
+}
+function drawPopups(dt) {
+  for (const p of _pops) {
+    if (p.el.hidden) continue;
+    p.t += dt;
+    if (p.t >= p.life || state !== 'playing') { p.el.hidden = true; continue; }
+    const k = p.t / p.life, s = 1 + 0.35 * Math.max(0, 1 - k * 6);
+    p.el.style.transform = `translate(${p.x.toFixed(1)}px, ${(p.y - 70 * k).toFixed(1)}px) translate(-50%, -50%) scale(${s.toFixed(3)})`;
+    p.el.style.opacity = (k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3).toFixed(3);
+  }
 }
 
 function drawPills() {
@@ -1934,13 +2093,15 @@ function drawPills() {
     E: [expandTier, `×${expandTier}`, 1], L: [laserTier, `×${laserTier}`, 1], B: [w.barrier, '●'.repeat(w.barrier), 1],
     P: [w.pierceT > 0, `×${w.pierceN}`, w.pierceT / 30], C: [w.catchT > 0, '', w.catchT / 40],
     Z: [w.zapT > 0, `×${w.zapN}`, w.zapT / 30], S: [w.slowT > 0, `×${w.slowN}`, w.slowT / 30],
+    D: [shrinkT > 0, '', shrinkT / SHRINK_TIME], F: [frenzyT > 0, '2×', frenzyT / FRENZY_TIME],
   };
   for (const [k, [on, label, frac]] of Object.entries(stack)) {
     const p = pills[k];
     if (p.el.hidden === !!on) p.el.hidden = !on;
     if (!on) continue;
     if (p.text !== label) { p.text = label; p.label.textContent = label; }
-    p.bar.style.width = `${Math.round(Math.min(1, frac) * 100)}%`;
+    const pct = Math.round(Math.min(1, frac) * 100);
+    if (p.pct !== pct) { p.pct = pct; p.bar.style.width = `${pct}%`; }
   }
 }
 
@@ -1968,10 +2129,22 @@ window.__ARCHANOID__ = Object.freeze({
   get stageName() { return STAGES[stageIndex].name; },
   get activePowerups() {
     const w = world;
-    return { E: expandTier, L: laserTier, B: w.barrier, P: w.pierceT > 0 ? { stack: w.pierceN, seconds: w.pierceT } : null, C: w.catchT > 0 ? { seconds: w.catchT } : null, Z: w.zapT > 0 ? { stack: w.zapN, seconds: w.zapT } : null, S: w.slowT > 0 ? { stack: w.slowN, seconds: w.slowT, timeScale: w.timeScale } : null };
+    return { E: expandTier, L: laserTier, B: w.barrier, P: w.pierceT > 0 ? { stack: w.pierceN, seconds: w.pierceT } : null, C: w.catchT > 0 ? { seconds: w.catchT } : null, Z: w.zapT > 0 ? { stack: w.zapN, seconds: w.zapT } : null, S: w.slowT > 0 ? { stack: w.slowN, seconds: w.slowT, timeScale: w.timeScale } : null, D: shrinkT > 0 ? { seconds: shrinkT } : null, F: frenzyT > 0 ? { seconds: frenzyT, multiplier: 2 } : null };
   },
   get activeParticles() { return { points: pActive, shards: shardActive, dust: DUST, total: pActive + shardActive + DUST, capacity: PMAX + SHARDS + DUST }; },
   get capsules() { return capsules.filter(c => c.alive).map(({ x, y, type }) => ({ x, y, type })); },
+  get catchGrip() { return world.catchT > 0 && world.grip; },
+  get multiplier() { return multiplier(); },
+  get dropTable() { return { rates: Object.fromEntries(Object.entries(BRICK_TYPES).map(([k, v]) => [k, v.drop])), pity: PITY, maxCapsules: MAX_CAPSULES, hazards: [...HAZARDS] }; },
+  // Off-screen drop-rate check: n simulated breaks of the given brick type, no capsules spawned.
+  simulateDrops(n = 500, type = 'standard') {
+    const keep = [sinceDrop, stageDrops, _seed], counts = {};
+    let drops = 0;
+    for (let i = 0; i < n; i++) { const d = rollDrop({ type }); if (d) { drops++; counts[d] = (counts[d] ?? 0) + 1; } }
+    [sinceDrop, stageDrops, _seed] = keep;
+    return { n, type, drops, rate: drops / n, counts };
+  },
+  get popups() { return _pops.filter(p => !p.el.hidden).map(p => p.text); },
   get lasers() { return world.lasers.filter(l => l.alive).map(({ x, y }) => ({ x, y })); },
   get portals() { return world.portals.map(({ ax, ay, bx, by, r }) => ({ ax, ay, bx, by, r })); },
   get bumpers() { return world.bumpers.map(({ x, y, r }) => ({ x, y, r })); },
@@ -2007,6 +2180,7 @@ function endRound(won, { title, detail } = {}) {
   const isBest = BEST_IS === 'lower' ? won && (best === null || score < best) : score > (best ?? 0);
   if (isBest) { best = score; saved.set('best', best); $('best').textContent = formatScore(best); }
   $('over-title').textContent = title ?? (won ? 'YOU WIN' : 'GAME OVER');
+  pixelize($('over-title'));
   $('over-detail').textContent = detail ?? `Score ${formatScore(score)}`;
   $('over-best').textContent = isBest ? 'New best!' : '';
   show(won ? 'won' : 'over');
@@ -2053,7 +2227,7 @@ function frame() {
   _clicks.clear();
 
   if (typeof draw === 'function') draw(dt, _accumulator / STEP);
-  $('score').textContent = formatScore(score);
+  setUI('score', 'text', formatScore(score));
   shake = Math.max(0, shake - dt);
   const shakeX = (Math.random() - 0.5) * shake, shakeY = (Math.random() - 0.5) * shake;
   camera.position.x += shakeX;
