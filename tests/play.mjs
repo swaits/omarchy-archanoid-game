@@ -455,7 +455,10 @@ try {
   console.log(`Page errors (${pageErrors.length}): ${pageErrors.slice(0, 5).join(' | ') || 'none'}`);
   try { chrome?.proc.kill('SIGKILL'); } catch {}
   try { srv?.close(); } catch {}
-  // give chrome a moment to die so prlimit returns promptly
-  setTimeout(() => process.exit(exitCode), 300);
+  // give chrome a moment to die, then clean up its temporary profile directory
+  setTimeout(() => {
+    try { if (chrome?.userDataDir) fs.rmSync(chrome.userDataDir, { recursive: true, force: true }); } catch {}
+    process.exit(exitCode);
+  }, 300);
 }
 

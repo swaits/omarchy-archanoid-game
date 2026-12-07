@@ -6,15 +6,14 @@ Break bricks with a neon paddle, chase high scores, and survive 8 stages of esca
 
 ## Controls
 
-- Mouse Move — paddle
-- Left Click / Z — launch & laser
-- Right Click / X — Power-Strike & Catch Grip
-- Middle Click — Shock Pulse
-- Esc — pause
-- Q — Game Vibes
+- Mouse Move — paddle (Mouse Lock keeps cursor inside the game)
+- Left Click / Z — launch & fire laser
+- Right Click / X — instant Power Wave (4s recharge)
+- Esc — unlock & pause
+- Q — Game Vibes (from pause)
 - H — help
 - M — mute
-- G — Raw Mouse
+- G — toggle Mouse Lock
 
 ## Highlights
 
