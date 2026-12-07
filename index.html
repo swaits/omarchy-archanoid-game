@@ -8,7 +8,6 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--foreground); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
   canvas { display: block; }
-  #hud { position: fixed; inset: 16px 20px auto 20px; display: flex; justify-content: space-between; font-size: 20px; pointer-events: none; }
   .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none; background: color-mix(in srgb, var(--background) 45%, transparent); }
   .screen.show { display: grid; }
   .screen > div { padding: 28px 44px; border-radius: 14px; background: color-mix(in srgb, var(--background) 88%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent); }
@@ -17,19 +16,58 @@
   .screen p { margin: 8px 0; font-size: 18px; }
   .key { color: var(--accent); }
   .dim { color: color-mix(in srgb, var(--foreground) 55%, var(--background)); }
-  #hud > span { white-space: nowrap; }
   #raw-toggle { margin: 10px 0 4px; padding: 8px 16px; font: inherit; font-size: 16px; color: var(--foreground); background: color-mix(in srgb, var(--accent) 18%, var(--background)); border: 1px solid var(--accent); border-radius: 8px; cursor: pointer; }
   #raw-toggle:hover { background: color-mix(in srgb, var(--accent) 32%, var(--background)); }
   #help table { margin: 12px auto; border-spacing: 20px 6px; font-size: 18px; text-align: left; }
   .new-run { margin: 6px 0 2px; padding: 8px 16px; font: inherit; font-size: 16px; color: var(--foreground); background: color-mix(in srgb, var(--red) 14%, var(--background)); border: 1px solid var(--red); border-radius: 8px; cursor: pointer; }
   #continue:empty { display: none; }
-  #powers { position: fixed; left: 20px; bottom: 16px; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; max-width: calc(100vw - 40px); }
-  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 6px; border-radius: 999px; font-size: 15px; position: relative; background: color-mix(in srgb, var(--background) 82%, transparent); border: 2px solid var(--pc); color: var(--foreground); }
+  /* ---- flanking wings: status + power-up stack left of the arena, live button key right of it, at paddle eye level ---- */
+  .wing { position: fixed; top: 0; width: 236px; display: flex; flex-direction: column; gap: 10px; pointer-events: none; visibility: hidden; }
+  .wing.placed { visibility: visible; }
+  .wing [hidden] { display: none !important; }
+  .card { padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--background) 84%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); font-size: 15px; }
+  .card .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; height: 26px; white-space: nowrap; overflow: hidden; }
+  .card .cap { font-size: 11px; letter-spacing: 3px; color: var(--accent); margin-bottom: 6px; }
+  #stage { font-size: 12px; letter-spacing: 1px; overflow: hidden; text-overflow: ellipsis; }
+  #pips { letter-spacing: 1px; color: var(--cyan); font-size: 13px; }
+  #mode.hot { color: var(--yellow); }
+  #combo { font-size: 12px; }
+  #bosshp u, .pill u, .act u { display: block; flex: 1; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--pc, var(--red)) 22%, transparent); overflow: hidden; text-decoration: none; }
+  #bosshp s, .pill s, .act s { display: block; height: 100%; width: 100%; background: var(--pc, var(--red)); transform-origin: left; text-decoration: none; }
+  #powers { display: flex; flex-direction: column; gap: 4px; }
+  #no-stack { font-size: 12px; height: 26px; line-height: 26px; }
+  .pill { display: grid; grid-template-columns: 22px 1fr auto; grid-template-rows: 18px 4px; column-gap: 8px; align-items: center; font-size: 13px; }
   .pill[hidden] { display: none; }
-  .pill b { color: var(--pc); }
+  .pill b { grid-row: 1 / 3; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 5px; background: var(--pc); color: var(--background); font-size: 13px; }
   .pill i { font-style: normal; letter-spacing: 1px; }
-  .pill u { position: absolute; left: 10px; right: 10px; bottom: 2px; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--pc) 25%, transparent); }
-  .pill s { display: block; height: 100%; background: var(--pc); border-radius: 2px; }
+  .pill em { font-style: normal; color: var(--pc); }
+  .pill u { grid-column: 2 / 4; height: 3px; }
+  .act { display: grid; grid-template-columns: 34px 20px 1fr; grid-template-rows: 20px 4px; column-gap: 6px; align-items: center; height: 30px; font-size: 13px; opacity: 0.38; transition: opacity .12s; --pc: var(--accent); }
+  .act.on { opacity: 1; }
+  .act.hot span { color: var(--pc); text-shadow: 0 0 10px var(--pc); }
+  .act b { color: var(--pc); font-size: 12px; }
+  .act kbd { font: inherit; font-size: 11px; text-align: center; border: 1px solid color-mix(in srgb, var(--foreground) 40%, transparent); border-radius: 4px; }
+  .act kbd:empty { border: 0; }
+  .act span { white-space: nowrap; overflow: hidden; letter-spacing: 1px; font-size: 12px; }
+  .act u { grid-column: 1 / 4; height: 3px; }
+  .act.sub { height: 22px; grid-template-rows: 20px; --pc: var(--green); }
+  #act-l { --pc: var(--accent); } #act-l.laser { --pc: var(--red); } #act-r { --pc: var(--cyan); } #act-m { --pc: var(--magenta); }
+  /* narrow screens: a compact dock above and below the arena */
+  body.narrow .wing { width: auto; left: 8px !important; right: 8px !important; }
+  body.narrow #wing-l { flex-direction: row; gap: 6px; }
+  body.narrow #wing-l .card { flex: 1; padding: 6px 8px; font-size: 12px; }
+  body.narrow .card .row { height: 18px; }
+  body.narrow #hud { flex: 1.5; }
+  body.narrow #powers { flex-direction: row; flex-wrap: wrap; align-content: flex-start; gap: 4px 8px; max-height: 108px; overflow: hidden; }
+  body.narrow #powers .cap { width: 100%; margin-bottom: 0; }
+  body.narrow .pill { grid-template-columns: 16px auto; column-gap: 4px; }
+  body.narrow .pill i { display: none; }
+  body.narrow .pill u { grid-column: 2; }
+  body.narrow #btn-key { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; padding: 6px 8px; }
+  body.narrow #btn-key .cap { display: none; }
+  body.narrow .act { height: 26px; font-size: 11px; grid-template-columns: 32px 18px 1fr; }
+  body.narrow .pill { font-size: 11px; grid-template-rows: 14px 3px; }
+  body.narrow .pill b { width: 16px; height: 16px; font-size: 11px; }
   #banner { position: fixed; left: 0; right: 0; top: 44%; text-align: center; pointer-events: none; opacity: 0; transition: opacity .4s; text-shadow: 0 2px 14px color-mix(in srgb, var(--background) 92%, transparent); }
   #banner.show { opacity: 1; }
   #banner small { display: block; font-size: 16px; letter-spacing: 6px; color: color-mix(in srgb, var(--foreground) 82%, var(--background)); }
@@ -37,11 +75,12 @@
   #banner span { display: block; margin-top: 6px; font-size: 17px; }
   /* ---- arcade type: chunky pixel titles (drawn from a 5x7 bitmap font), glowing uppercase HUD ---- */
   html, body, button { font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
-  #hud, #banner, .screen, #powers, .pop { text-transform: uppercase; font-weight: 800; letter-spacing: 2px; }
+  #hud, #banner, .screen, .wing, .pop { text-transform: uppercase; font-weight: 800; letter-spacing: 2px; }
   #hud { align-items: baseline; }
-  #hud .lbl { font-style: normal; font-size: 13px; letter-spacing: 3px; margin-right: 8px; color: var(--accent); }
-  #hud .lbl.up { color: var(--red); }
-  #hud #score, #hud #best { font-size: 24px; }
+  .wing .lbl { font-style: normal; font-size: 11px; letter-spacing: 3px; margin-right: 6px; color: var(--accent); }
+  .wing .lbl.up { color: var(--red); }
+  #hud #score { font-size: 18px; } #hud #best { font-size: 14px; }
+  body.narrow #hud #score { font-size: 14px; } body.narrow #hud #best { font-size: 12px; }
   .px-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   svg.px { display: inline-block; height: 1em; vertical-align: -0.1em; overflow: visible; }
   .screen h1 { font-size: 60px; line-height: 1; }
@@ -54,11 +93,11 @@
   .pop { position: absolute; left: 0; top: 0; font-size: 20px; white-space: nowrap; color: var(--pc); will-change: transform, opacity; }
   .pop.big { font-size: 30px; letter-spacing: 3px; }
   .pop[hidden] { display: none; }
-  [data-mode="dark"] #hud span { text-shadow: 0 0 6px color-mix(in srgb, var(--accent) 55%, transparent); }
-  [data-mode="dark"] #hud .lbl { text-shadow: 0 0 8px currentColor; }
+  [data-mode="dark"] .wing span { text-shadow: 0 0 6px color-mix(in srgb, var(--accent) 55%, transparent); }
+  [data-mode="dark"] .wing .lbl { text-shadow: 0 0 8px currentColor; }
   [data-mode="dark"] svg.px { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 80%, transparent)) drop-shadow(0 3px 0 color-mix(in srgb, var(--accent) 35%, var(--background))); }
   [data-mode="dark"] .pop { text-shadow: 0 0 10px var(--pc), 0 2px 0 var(--background); }
-  [data-mode="light"] #hud span { text-shadow: 1px 1px 0 color-mix(in srgb, var(--accent) 30%, var(--background)); }
+  [data-mode="light"] .wing span { text-shadow: 1px 1px 0 color-mix(in srgb, var(--accent) 30%, var(--background)); }
   [data-mode="light"] svg.px { filter: drop-shadow(3px 3px 0 color-mix(in srgb, var(--foreground) 80%, var(--background))); }
   [data-mode="light"] .pop { text-shadow: 2px 2px 0 var(--foreground), -1px -1px 0 var(--background); }
 </style>
@@ -68,10 +107,26 @@
 <script src="../three.min.js"></script>
 </head>
 <body>
-<div id="hud"><span><i class="lbl up">1UP</i><span id="score">0</span></span><span><i class="lbl">STAGE</i><span id="stage">1</span></span><span><i class="lbl">BALLS</i><span id="lives">3</span></span><span class="dim" id="mode">MOUSE ×1</span><span><i class="lbl">HI-SCORE</i><span id="best">—</span></span></div>
+<div id="wing-l" class="wing">
+  <div id="hud" class="card">
+    <div class="row"><span><i class="lbl up">1UP</i><span id="score">0</span></span><span><i class="lbl">HI</i><span id="best">—</span></span></div>
+    <div class="row"><i class="lbl">STAGE</i><span id="stage">1</span></div>
+    <div class="row"><span><i class="lbl">BALLS</i><span id="lives">3</span></span><span id="pips"></span></div>
+    <div class="row"><span><i class="lbl">MULT</i><span id="mode">×1</span></span><span id="combo" class="dim"></span></div>
+    <div id="bosshp" class="row" hidden><i class="lbl up">BOSS</i><u><s></s></u></div>
+  </div>
+  <div id="powers" class="card"><div class="cap lbl">POWER-UP STACK</div><div id="no-stack" class="dim">NO ACTIVE STACK</div></div>
+</div>
+<div id="actions" class="wing">
+  <div id="btn-key" class="card">
+    <div class="cap lbl">BUTTONS</div>
+    <div class="act" id="act-l"><b>LMB</b><kbd>Z</kbd><span>LAUNCH</span><u><s></s></u></div>
+    <div class="act" id="act-r"><b>RMB</b><kbd>X</kbd><span>POWER-STRIKE</span><u><s></s></u></div>
+    <div class="act sub" id="act-g" hidden><b></b><kbd></kbd><span>HOLD: CATCH GRIP</span></div>
+    <div class="act" id="act-m"><b>MMB</b><kbd></kbd><span>SHOCK PULSE</span><u><s></s></u></div>
+  </div>
+</div>
 <div id="pops"></div>
-
-<div id="powers"></div>
 <div id="banner"></div>
 
 <div id="title" class="screen show"><div>
@@ -182,14 +237,16 @@ function random() {
 // Without WebGL nothing can draw, so say so in the window rather than show a title screen that never starts.
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer = new THREE.WebGLRenderer({ antialias: PALETTE.mode !== 'dark', powerPreference: 'high-performance' });   // dark renders through the bloom composer's targets, where canvas MSAA never applies
 } catch (error) {
   for (const screen of document.querySelectorAll('.screen, #hud')) screen.remove();
   document.body.insertAdjacentHTML('beforeend', '<div class="screen show"><div><h1>NO 3D</h1><p>This game needs WebGL, and the browser could not start it on this computer.</p><p class="dim"></p></div></div>');
   document.querySelector('.screen .dim').textContent = error.message;
   throw error;
 }
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));   // HiDPI past 1.5x costs fill rate the eye can't see
+// HiDPI past 1.5x (1.25x on big screens) costs fill rate the eye can't see
+const pixelRatio = () => Math.min(devicePixelRatio, innerWidth * devicePixelRatio > 2600 ? 1.25 : 1.5);
+renderer.setPixelRatio(pixelRatio());
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = false;            // a second pass over every caster each frame; bevels and glow carry the depth
@@ -350,7 +407,7 @@ const BRICK_LEGEND = { s: 'standard', a: 'armored', A: 'heavy', g: 'gold', x: 'e
 // One string per row, top row first, BRICK_COLS characters; '.' is empty.
 // rails: rows that glide; portals: [ax, ay, bx, by]; bumpers: [x, y]; boss: the Monolith.
 const STAGES = [
-  { name: 'LAUNCH BAY', hint: 'Edges and flicks aim the ball · explosive bricks chain', rows: [
+  { name: 'LAUNCH BAY', hint: 'Where the ball sits on the paddle aims it · explosive bricks chain', rows: [
     'ssssssssss',
     'ssssssssss',
     'sssxssxsss',
@@ -516,9 +573,9 @@ function normalizeBall(b) {
 
 const launchAngle = (w, b) => {
   const p = w.paddle;
-  let a = (b.dockOffset / p.hw) * 0.35 + clamp(p.vel * 0.012, -0.35, 0.35);
-  if (Math.abs(a) < 0.05) a = 0.17;                      // never straight up: a slight angle to start
-  return clamp(a, -0.6, 0.6);
+  // set only by where the ball sits on the paddle: rock steady while the paddle is still, no time or velocity term
+  const a = (b.dockOffset / p.hw) * 0.5;
+  return Math.abs(a) < 0.21 ? (a < 0 ? -0.21 : 0.21) : clamp(a, -0.6, 0.6);   // never straight up: a calm 12° lean
 };
 function launchBall(w, b) {
   const a = launchAngle(w, b);
@@ -845,7 +902,7 @@ const _xHistory = [];                                  // {t, x}: recent paddle 
 let expandTier = 0, laserTier = 0, laserCd = 0, sinceDrop = 0, stageDrops = 0, shrinkT = 0, frenzyT = 0, hitStop = 0, mouseHeld = false, bannerT = 0, recoil = 0, gameTime = 0;
 let composer = null, rightHeld = false, strikeWindow = 0, strikeCd = 0, pulseCd = 0, powerStrikeCount = 0, lastHitBall = null, lastHitAge = 9;
 
-let paddleMesh, ballMeshes = [], haloMeshes = [], brickMeshes = [], brickColors;
+let paddleMesh, brickMeshes = [], brickBuckets = {}, brickColors, _brickLayout = null;
 
 function setPaddleX(x, mode, t = performance.now()) {
   if (!Number.isFinite(x)) return;
@@ -1139,6 +1196,7 @@ function powerStrike(b) {
   b.charged = true;
   powerStrikeCount++;
   strikeCd = 0.45;
+  strikeFlash = 0.5;
   sound(70, 0.25, 'sine', 40, 0.3); sound(880, 0.08, 'square', 1760, 0.06); noise(0.08, 0.15, 900);
   shake = Math.max(shake, 0.15);
   ringAt(b.x, paddle.y, 0.3, 0.3, 2.6, FX.strike, 0.4);
@@ -1329,8 +1387,19 @@ function pixelize(el) {
   el.firstChild.textContent = raw;
 }
 
-let floorMat, wingMeshes = [], turretMeshes = [], podMeshes = [], coreStrip, capsuleMats = {}, laserMeshes = [], orbMeshes = [], barrierMeshes = [];
-let portalMeshes = [], bumperMeshes = [], railMeshes = [], aimDots = [], bossGroup, bossCore, bossRings = [], brickTex = {};
+// Pools of identical small things (balls, halos, aim dots, lasers, orbs) are one InstancedMesh each, refilled every frame.
+let ballInst, haloInst, aimInst, laserInst, orbInst;
+function instPool(geo, mat, n) {
+  const m = new THREE.InstancedMesh(geo, mat, n);
+  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.frustumCulled = false; scene.add(m); return m;
+}
+function putInst(m, x, y, z, s = 1) {
+  _dummy.position.set(x, y, z); _dummy.rotation.set(0, 0, 0); _dummy.scale.setScalar(s); _dummy.updateMatrix();
+  m.setMatrixAt(m.count++, _dummy.matrix);
+  _dummy.position.set(0, 0, 0); _dummy.scale.setScalar(1);
+}
+let floorMat, wingMeshes = [], turretMeshes = [], podMeshes = [], coreStrip, capsuleMats = {}, barrierMeshes = [];
+let portalMeshes = [], bumperMeshes = [], railMeshes = [], bossGroup, bossCore, bossRings = [], brickTex = {};
 
 function build() {
   const W = ARENA_HALF_W, H = ARENA_HALF_H;
@@ -1369,30 +1438,21 @@ function build() {
   const wallMat = new THREE.MeshStandardMaterial({ color: mix(PALETTE.muted, PALETTE.foreground, DARK ? 0.25 : 0.45), roughness: 0.35, metalness: 0.35 });
   const capMat = new THREE.MeshStandardMaterial({ color: mix(PALETTE.muted, PALETTE.foreground, DARK ? 0.45 : 0.7), roughness: 0.3, metalness: 0.4 });
   const rimMat = new THREE.MeshStandardMaterial({ color: PALETTE.accent, emissive: PALETTE.accent, emissiveIntensity: DARK ? 0.9 : 0.3 });
+  // the frame is three instanced draws: wall bodies, caps and ribs, glowing rims
+  const box = new THREE.BoxGeometry(1, 1, 1), boxes = (mat, list) => {
+    const m = new THREE.InstancedMesh(box, mat, list.length);
+    list.forEach(([x, y, z, sx, sy, sz], i) => { _dummy.position.set(x, y, z); _dummy.scale.set(sx, sy, sz); _dummy.updateMatrix(); m.setMatrixAt(i, _dummy.matrix); });
+    _dummy.position.set(0, 0, 0); _dummy.scale.set(1, 1, 1);
+    m.matrixAutoUpdate = false; scene.add(m); return m;
+  };
+  const walls = [[0, 0.35, -(H + 0.25), W * 2 + 1, 0.7, 0.5]], caps = [[0, 0.77, -(H + 0.3), W * 2 + 1.4, 0.14, 0.7]], rims = [];
   for (const s of [-1, 1]) {
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.7, H * 2 + 2.5), wallMat);
-    wall.position.set(s * (W + 0.25), 0.35, -0.25);
-    wall.castShadow = wall.receiveShadow = true;
-    scene.add(wall);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.14, H * 2 + 2.7), capMat);
-    cap.position.set(s * (W + 0.3), 0.77, -0.25);
-    scene.add(cap);
-    const rim = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, H * 2 + 2.5), rimMat);
-    rim.position.set(s * W, 0.86, -0.25);
-    scene.add(rim);
-    for (let z = -H; z <= H; z += 3) {
-      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.5, 0.16), capMat);
-      rib.position.set(s * (W + 0.28), 0.3, z);
-      scene.add(rib);
-    }
+    walls.push([s * (W + 0.25), 0.35, -0.25, 0.5, 0.7, H * 2 + 2.5]);
+    caps.push([s * (W + 0.3), 0.77, -0.25, 0.7, 0.14, H * 2 + 2.7]);
+    rims.push([s * W, 0.86, -0.25, 0.08, 0.06, H * 2 + 2.5]);
+    for (let z = -H; z <= H; z += 3) caps.push([s * (W + 0.28), 0.3, z, 0.62, 0.5, 0.16]);
   }
-  const top = new THREE.Mesh(new THREE.BoxGeometry(W * 2 + 1, 0.7, 0.5), wallMat);
-  top.position.set(0, 0.35, -(H + 0.25));
-  top.castShadow = true;
-  scene.add(top);
-  const topCap = new THREE.Mesh(new THREE.BoxGeometry(W * 2 + 1.4, 0.14, 0.7), capMat);
-  topCap.position.set(0, 0.77, -(H + 0.3));
-  scene.add(topCap);
+  boxes(wallMat, walls); boxes(capMat, caps); boxes(rimMat, rims);
 
   // sculpted Vaus paddle: capsule hull, glowing core strip, thruster pods, wings and turrets
   const paddleMat = new THREE.MeshStandardMaterial({ color: mix(PALETTE.accent, PALETTE.foreground, DARK ? 0.1 : 0), emissive: PALETTE.accent, emissiveIntensity: DARK ? 0.35 : 0.12, roughness: 0.25, metalness: 0.35 });
@@ -1421,19 +1481,15 @@ function build() {
   for (const k of [-0.78, 0.78, 0]) { const m = new THREE.Mesh(turretGeo, turretMat); m.userData.k = k; m.visible = false; rig.add(m); turretMeshes.push(m); }
   const aimMat = new THREE.MeshBasicMaterial({ color: FX.pw.C, transparent: true, opacity: 0.85 });
   const aimGeo = new THREE.SphereGeometry(0.07, 8, 6);
-  for (let i = 0; i < 10; i++) { const m = new THREE.Mesh(aimGeo, aimMat); m.visible = false; scene.add(m); aimDots.push(m); }
+  aimInst = instPool(aimGeo, aimMat, 10);
 
   // balls and their pierce/zap aura
   const ballGeo = new THREE.SphereGeometry(BALL_RADIUS, 20, 14);
   const ballMat = new THREE.MeshStandardMaterial({ color: PALETTE.foreground, emissive: PALETTE.cyan, emissiveIntensity: DARK ? 0.8 : 0.25, roughness: 0.2 });
   const haloMat = new THREE.MeshBasicMaterial({ color: FX.pierce, transparent: true, opacity: DARK ? 0.45 : 0.35, depthWrite: false, blending: DARK ? THREE.AdditiveBlending : THREE.NormalBlending });
   const haloGeo = new THREE.SphereGeometry(BALL_RADIUS * 1.7, 16, 12);
-  for (let i = 0; i < MAX_BALLS; i++) {
-    const m = new THREE.Mesh(ballGeo, ballMat);
-    m.castShadow = true; m.visible = false; scene.add(m); ballMeshes.push(m);
-    const h = new THREE.Mesh(haloGeo, haloMat);
-    h.visible = false; scene.add(h); haloMeshes.push(h);
-  }
+  ballInst = instPool(ballGeo, ballMat, MAX_BALLS);
+  haloInst = instPool(haloGeo, haloMat, MAX_BALLS);
 
   brickColors = {
     row: rowColors.map(c => new THREE.Color(c)),
@@ -1475,13 +1531,27 @@ function build() {
     for (let x = 18; x < w - 12; x += 16) for (let y = 18; y < h - 14; y += 12) { g.beginPath(); for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; g.lineTo(x + Math.cos(a) * 5, y + Math.sin(a) * 5); } g.closePath(); g.stroke(); }
   }));
 
+  // bricks: one InstancedMesh per face texture; per-instance colour, and a per-instance glow that scales the emissive
   const brickGeo = new THREE.BoxGeometry(BRICK_W, 0.5, BRICK_H);
-  for (let i = 0; i < BRICK_POOL; i++) {
-    const m = new THREE.Mesh(brickGeo, new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.1, map: brickTex.standard, emissiveMap: brickTex.standard }));
-    m.castShadow = m.receiveShadow = true;
-    m.visible = false;
+  const buckets = { standard: brickTex.standard, armor0: brickTex.armor[0], armor1: brickTex.armor[1], armor2: brickTex.armor[2], gold: brickTex.gold, explosive: brickTex.explosive, generator: brickTex.generator, regen: brickTex.regen };
+  for (const [key, tex] of Object.entries(buckets)) {
+    const armor = key.startsWith('armor');
+    const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: '#ffffff', metalness: key === 'gold' ? 0.45 : armor ? 0.5 : 0.1, roughness: key === 'gold' ? 0.22 : 0.45 });
+    mat.onBeforeCompile = sh => {
+      sh.vertexShader = sh.vertexShader.replace('void main() {', 'attribute float aGlow; varying float vGlow;\nvoid main() { vGlow = aGlow;');
+      sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying float vGlow;\nvoid main() {')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor * vGlow;');
+    };
+    const m = new THREE.InstancedMesh(brickGeo, mat, BRICK_POOL);
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    m.setColorAt(0, _c.set(PALETTE.foreground));
+    m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    m.geometry = brickGeo.clone();
+    m.geometry.setAttribute('aGlow', new THREE.InstancedBufferAttribute(new Float32Array(BRICK_POOL), 1).setUsage(THREE.DynamicDrawUsage));
+    m.count = 0; m.frustumCulled = false;
     scene.add(m);
     brickMeshes.push(m);
+    brickBuckets[key] = m;
   }
 
   // the Monolith: faceted core, twin orbiting rings and buttress pillars
@@ -1497,7 +1567,7 @@ function build() {
   bossGroup.visible = false;
   scene.add(bossGroup);
   const orbGeo = new THREE.SphereGeometry(0.24, 14, 10), orbMat = new THREE.MeshStandardMaterial({ color: PALETTE.red, emissive: PALETTE.red, emissiveIntensity: DARK ? 1.5 : 0.5 });
-  for (let i = 0; i < world.orbs.length; i++) { const m = new THREE.Mesh(orbGeo, orbMat); m.visible = false; scene.add(m); orbMeshes.push(m); }
+  orbInst = instPool(orbGeo, orbMat, world.orbs.length);
 
   // portals, bumpers, rail tracks
   const portalGeo = new THREE.TorusGeometry(0.55, 0.09, 10, 36).rotateX(Math.PI / 2), discGeo = new THREE.CircleGeometry(0.5, 6).rotateX(-Math.PI / 2);
@@ -1523,7 +1593,7 @@ function build() {
 
   // lasers, barrier
   const laserGeo = new THREE.BoxGeometry(0.09, 0.09, 0.7), laserMat = new THREE.MeshStandardMaterial({ color: PALETTE.red, emissive: PALETTE.red, emissiveIntensity: DARK ? 2 : 0.6 });
-  for (let i = 0; i < world.lasers.length; i++) { const m = new THREE.Mesh(laserGeo, laserMat); m.visible = false; scene.add(m); laserMeshes.push(m); }
+  laserInst = instPool(laserGeo, laserMat, world.lasers.length);
   const barGeo = new THREE.BoxGeometry(W * 2, 0.07, 0.08);
   for (let i = 0; i < 3; i++) {
     const m = new THREE.Mesh(barGeo, new THREE.MeshStandardMaterial({ color: PALETTE.accent, emissive: PALETTE.accent, emissiveIntensity: DARK ? 1.2 : 0.4, transparent: true, opacity: 0.9 }));
@@ -1621,10 +1691,10 @@ function build() {
   if (DARK) {
     composer = new THREE.EffectComposer(renderer);
     composer.addPass(new THREE.RenderPass(scene, camera));
-    // bloom is a blur: computed at half the canvas resolution it looks the same at a quarter of the fill cost
-    const bloom = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.75, 0.45, 0.62);
+    // bloom is a blur: computed at a third of the canvas resolution it looks the same at a ninth of the fill cost
+    const bloom = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth / 3, innerHeight / 3), 0.75, 0.45, 0.62);
     const bloomSize = bloom.setSize.bind(bloom);
-    bloom.setSize = (w, h) => bloomSize(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)));
+    bloom.setSize = (w, h) => bloomSize(Math.max(1, Math.round(w / 3)), Math.max(1, Math.round(h / 3)));
     composer.addPass(bloom);
     composer.addPass(new THREE.OutputPass());
   }
@@ -1634,10 +1704,10 @@ function build() {
     const el = document.createElement('span');
     el.className = 'pill';
     el.style.setProperty('--pc', css(FX.pw[t]));
-    el.innerHTML = `<b>${t}</b><i></i><u><s></s></u>`;
+    el.innerHTML = `<b>${t}</b><i>${t === 'S' ? 'CHRONO' : t === 'Z' ? 'CHAIN-ZAP' : t === 'F' ? 'FRENZY' : PW_NAME[t]}</i><em></em><u><s></s></u>`;
     el.hidden = true;
     $('powers').append(el);
-    pills[t] = { el, label: el.querySelector('i'), bar: el.querySelector('s'), text: '' };
+    pills[t] = { el, label: el.querySelector('em'), bar: el.querySelector('s'), text: '' };
   }
   setRawMouse(rawMouse);
   for (const h of document.querySelectorAll('.screen h1:not(#over-title)')) pixelize(h);
@@ -1652,30 +1722,18 @@ const pills = {};
 
 function resized() {
   cacheRect();
+  if (renderer.getPixelRatio() !== pixelRatio()) { renderer.setPixelRatio(pixelRatio()); composer?.setPixelRatio(pixelRatio()); }
   fitCamera(ARENA_HALF_W * 2 + 1.6, ARENA_HALF_H * 2 + 1.4, { tilt: 1.1, target: [0, 0, -0.2], margin: 0.97 });
   pUniforms.uScale.value = innerHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * Math.PI / 360));
   composer?.setSize(innerWidth, innerHeight);
+  placeWings();
 }
 
 // ---- stages, rounds, update -------------------------------------------------------
 function loadStage(index) {
   stageIndex = index;
   loadBricks(world, STAGES[index]);
-  const nonBoss = world.bricks.filter(b => b.type !== 'boss');
-  nonBoss.forEach((br, i) => {
-    const m = brickMeshes[i], mat = m.material;
-    const color = brickColor(br);
-    mat.color.copy(color);
-    mat.emissive.copy(color);
-    const tex = br.type === 'gold' ? brickTex.gold : br.type === 'armored' || br.type === 'heavy' || br.type === 'plate' ? brickTex.armor[0] : brickTex[br.type] ?? brickTex.standard;
-    mat.map = mat.emissiveMap = tex;
-    mat.metalness = br.type === 'gold' ? 0.45 : br.type === 'armored' || br.type === 'heavy' || br.type === 'plate' ? 0.5 : 0.1;
-    mat.roughness = br.type === 'gold' ? 0.22 : 0.45;
-    m.position.set(br.x, 0.25, -br.y);
-    m.scale.set(br.hw * 2 / BRICK_W, 1, br.hh * 2 / BRICK_H);
-    br.mesh = m;
-  });
-  for (let i = nonBoss.length; i < brickMeshes.length; i++) brickMeshes[i].visible = false;
+  _brickLayout = null;
   if (world.boss) world.boss.mesh = bossGroup;
   bossGroup.visible = !!world.boss;
   portalMeshes.forEach((g, i) => {
@@ -1762,7 +1820,7 @@ function update(dt) {
     if (wasPressed('action') || (wasClicked(0) && lastDownType !== 'touch') || tapLaunch || dockTimer > AUTO_LAUNCH) { launchDocked(); dockTimer = 0; tapLaunch = false; sound(330, 0.08, 'square', 660, 0.1); }
   } else if (laserTier > 0) {
     laserCd -= dt;
-    if (laserCd <= 0 && (isHeld('action') || mouseHeld)) { fireLasers(); laserCd = LASER_COOLDOWN[laserTier]; }
+    if (laserCd <= 0 && (isHeld('action') || mouseHeld)) { fireLasers(); laserCd = LASER_COOLDOWN[laserTier]; lmbFlash = 0.12; }
   }
 
   if (!docked) tapLaunch = false;
@@ -1922,6 +1980,50 @@ function drawEffects(dt) {
   dp.needsUpdate = true;
 }
 
+// Bricks are packed into their texture's InstancedMesh; a buffer is re-uploaded only when a value in it changed.
+function brickKey(br) {
+  if (br.type === 'armored' || br.type === 'heavy' || br.type === 'plate') return 'armor' + Math.min(2, br.maxHits - br.hits);
+  return brickBuckets[br.type] ? br.type : 'standard';
+}
+function drawBricks(dt, t) {
+  let dirty = world.bricks !== _brickLayout;
+  for (const br of world.bricks) { const k = br.type !== 'boss' && br.alive ? brickKey(br) : ''; if (br._key !== k) { br._key = k; dirty = true; } }
+  if (dirty) {                                           // a brick broke, cracked or a stage loaded: re-pack
+    _brickLayout = world.bricks;
+    for (const m of brickMeshes) m.count = 0;
+    for (const br of world.bricks) {
+      if (br.type === 'boss' || !br.alive) continue;
+      const m = brickBuckets[br._key];
+      br.mesh = m; br._i = m.count++; br._m = br._g = NaN;
+      m.setColorAt(br._i, brickColor(br));
+    }
+    for (const m of brickMeshes) { m.instanceColor.needsUpdate = true; m._dm = m._dg = true; }
+  }
+  for (const br of world.bricks) {
+    if (br.type === 'boss' || !br.alive) continue;
+    br.flash = Math.max(0, br.flash - dt * 4);
+    const m = br.mesh;
+    let glow = br.type === 'gold' ? 0.3 : br.type === 'explosive' || br.type === 'generator' ? 0.35 : 0.1;
+    if (br.type === 'generator') glow += 0.25 * Math.sin(t * 5);
+    if (br.regenT > 0) glow += 0.35 + 0.35 * Math.sin(t * (4 + (6 - br.regenT) * 2));
+    if (br.shield && br.shield.alive) glow += 0.12;
+    glow = Math.round(((DARK ? glow : glow * 0.4) + br.flash * (DARK ? 0.9 : 0.4)) * 200) / 200;
+    if (glow !== br._g) { br._g = glow; m.geometry.attributes.aGlow.array[br._i] = glow; m._dg = true; }
+    const f = Math.round(br.flash * 100) / 100, sig = br.x * 7919 + br.y * 104729 + f + br.hw * 13 + br.hh * 17;
+    if (sig !== br._m) {
+      br._m = sig;
+      _dummy.position.set(br.x, 0.25, -br.y);
+      _dummy.scale.set(br.hw * 2 / BRICK_W * (1 + f * 0.08), 1 + f * 0.3, br.hh * 2 / BRICK_H * (1 + f * 0.08));
+      _dummy.updateMatrix(); m.setMatrixAt(br._i, _dummy.matrix); m._dm = true;
+    }
+  }
+  _dummy.position.set(0, 0, 0); _dummy.scale.set(1, 1, 1);
+  for (const m of brickMeshes) {
+    if (m._dm) { m.instanceMatrix.needsUpdate = true; m._dm = false; }
+    if (m._dg) { m.geometry.attributes.aGlow.needsUpdate = true; m._dg = false; }
+  }
+}
+
 function draw(dt) {
   frameNo++;
   substepsPerFrame = _stepSubsteps;
@@ -1956,58 +2058,42 @@ function draw(dt) {
   if (gripping) for (let k = 0; k < 3; k++) emitP(paddle.x + rr(paddle.hw * 0.9), 0.5, -paddle.y, rr(0.3), 0.8 + Math.random(), rr(0.2), FX.pw.C, 0.16, 0.25, 0, 2);
   // balls, comet trails, auras, chrono rings
   const trailCol = world.pierceT > 0 ? FX.pierce : world.zapT > 0 ? FX.zap : FX.trail;
-  ballMeshes.forEach((m, i) => {
-    const b = world.balls[i], h = haloMeshes[i];
-    m.visible = !!b;
-    h.visible = !!b && (world.pierceT > 0 || world.zapT > 0 || !!b.charged);
-    if (!b) return;
-    m.position.set(b.x, BALL_RADIUS, -b.y);
-    h.position.copy(m.position);
-    h.scale.setScalar(1 + 0.12 * Math.sin(t * 18 + i));
+  ballInst.count = haloInst.count = 0;
+  const aura = world.pierceT > 0 || world.zapT > 0;
+  world.balls.forEach((b, i) => {
+    if (i >= MAX_BALLS) return;
+    putInst(ballInst, b.x, BALL_RADIUS, -b.y);
+    if (aura || b.charged) putInst(haloInst, b.x, BALL_RADIUS, -b.y, 1 + 0.12 * Math.sin(t * 18 + i));
     if (playing && !b.docked) {
       const count = 2 + Math.min(3, Math.floor(combo / 4));
       for (let k = 0; k < count; k++) emitP(b.x + rr(0.08), BALL_RADIUS + rr(0.08), -b.y + rr(0.08), -b.vx * 0.05 + rr(0.3), rr(0.3), b.vy * 0.05 + rr(0.3), trailCol, 0.34 + combo * 0.005, 0.32, 0, 2);
       if (world.slowT > 0 && frameNo % 6 === 0) ringAt(b.x, b.y, 0.3, 0.9, 0.3, FX.chrono, 0.35);
     }
   });
-  // catch aim: dotted line along the launch direction
+  ballInst.instanceMatrix.needsUpdate = haloInst.instanceMatrix.needsUpdate = true;
+  // catch aim: dotted line along the launch direction, a pure function of where the ball sits (no time term)
   const docked = world.balls.find(b => b.docked);
-  aimDots.forEach((m, i) => {
-    m.visible = !!docked && playing;
-    if (!m.visible) return;
-    const a = launchAngle(world, docked), d = 0.7 + i * 0.55;
-    m.position.set(docked.x + Math.sin(a) * d, BALL_RADIUS, -(docked.y + Math.cos(a) * d));
-    m.scale.setScalar(1 - i * 0.06);
-  });
+  aimInst.count = 0;
+  if (docked && playing) {
+    const a = launchAngle(world, docked);
+    for (let i = 0; i < 10; i++) { const d = 0.7 + i * 0.55; putInst(aimInst, docked.x + Math.sin(a) * d, BALL_RADIUS, -(docked.y + Math.cos(a) * d), 1 - i * 0.06); }
+  }
+  aimInst.instanceMatrix.needsUpdate = true;
 
   for (const br of world.bricks) {
-    const m = br.mesh;
-    if (!m) continue;
-    m.visible = br.alive;
-    if (!br.alive) continue;
+    if (br.type !== 'boss' || !br.alive) continue;
     br.flash = Math.max(0, br.flash - dt * 4);
-    if (br.type === 'boss') {
-      m.position.set(br.x, 0, -br.y);
-      const hp = br.hits / br.maxHits, charging = br.fireT < 1;
-      bossCore.rotation.y += dt * (0.6 + (1 - hp) * 2);
-      bossCore.rotation.x += dt * 0.3;
-      bossCore.scale.setScalar(1 + br.flash * 0.15 + (charging ? 0.1 * Math.sin(t * 30) : 0));
-      bossCore.material.emissiveIntensity = (DARK ? 1 : 0.35) + br.flash * 1.5 + (charging ? 1 : 0);
-      bossRings[0].rotation.x = t * 0.7; bossRings[1].rotation.y = t * 0.9; bossRings[1].rotation.x = 1.2;
-      if (charging && playing) for (let k = 0; k < 3; k++) { const a = Math.random() * 6.28; emitP(br.x + Math.cos(a) * 2, 0.9, -br.y + Math.sin(a) * 2, -Math.cos(a) * 4, 0, -Math.sin(a) * 4, FX.orb, 0.22, 0.45, 0, 0.5); }
-      continue;
-    }
-    m.position.x = br.x; m.position.z = -br.y;
-    const armored = br.type === 'armored' || br.type === 'heavy' || br.type === 'plate';
-    if (armored) { const tex = brickTex.armor[Math.min(2, br.maxHits - br.hits)]; if (m.material.map !== tex) m.material.map = m.material.emissiveMap = tex; }
-    let glow = br.type === 'gold' ? 0.3 : br.type === 'explosive' || br.type === 'generator' ? 0.35 : 0.1;
-    if (br.type === 'generator') glow += 0.25 * Math.sin(t * 5);
-    if (br.regenT > 0) glow += 0.35 + 0.35 * Math.sin(t * (4 + (6 - br.regenT) * 2));
-    if (br.shield && br.shield.alive) glow += 0.12;
-    m.material.emissiveIntensity = (DARK ? glow : glow * 0.4) + br.flash * (DARK ? 0.9 : 0.4);
-    const sx = br.hw * 2 / BRICK_W, sz = br.hh * 2 / BRICK_H;
-    m.scale.set(sx * (1 + br.flash * 0.08), 1 + br.flash * 0.3, sz * (1 + br.flash * 0.08));
+    bossGroup.position.set(br.x, 0, -br.y);
+    const hp = br.hits / br.maxHits, charging = br.fireT < 1;
+    bossCore.rotation.y += dt * (0.6 + (1 - hp) * 2);
+    bossCore.rotation.x += dt * 0.3;
+    bossCore.scale.setScalar(1 + br.flash * 0.15 + (charging ? 0.1 * Math.sin(t * 30) : 0));
+    bossCore.material.emissiveIntensity = (DARK ? 1 : 0.35) + br.flash * 1.5 + (charging ? 1 : 0);
+    bossRings[0].rotation.x = t * 0.7; bossRings[1].rotation.y = t * 0.9; bossRings[1].rotation.x = 1.2;
+    if (charging && playing) for (let k = 0; k < 3; k++) { const a = Math.random() * 6.28; emitP(br.x + Math.cos(a) * 2, 0.9, -br.y + Math.sin(a) * 2, -Math.cos(a) * 4, 0, -Math.sin(a) * 4, FX.orb, 0.22, 0.45, 0, 0.5); }
   }
+  bossGroup.visible = !!world.boss && world.boss.alive !== false;
+  drawBricks(dt, t);
 
   portalMeshes.forEach((g, i) => { if (g.visible) { g.rotation.y = t * (i % 2 ? -2 : 2); g.userData.disc.rotation.y = -t * 4; g.scale.setScalar(1 + 0.06 * Math.sin(t * 5 + i) + (world.portals[i >> 1]?.flash ?? 0) * 0.4); } });
   for (const pt of world.portals) pt.flash = Math.max(0, pt.flash - dt * 3);
@@ -2020,21 +2106,18 @@ function draw(dt) {
     c.mesh.rotation.x = t * 3 + c.spin;
     if (playing && Math.random() < 0.5) emitP(c.x + rr(0.5), 0.35, -c.y + rr(0.2), rr(0.3), 0.6, rr(0.3), FX.pw[c.type], 0.14, 0.4, 0, 1);
   });
-  laserMeshes.forEach((m, i) => {
-    const l = world.lasers[i];
-    m.visible = l.alive;
-    if (!l.alive) return;
-    m.position.set(l.x, 0.45, -l.y);
+  laserInst.count = orbInst.count = 0;
+  for (const l of world.lasers) {
+    if (!l.alive) continue;
+    putInst(laserInst, l.x, 0.45, -l.y);
     if (playing) emitP(l.x, 0.45, -l.y + 0.35, rr(0.2), rr(0.2), 0.5, FX.laser, 0.16, 0.16, 0, 1);
-  });
-  orbMeshes.forEach((m, i) => {
-    const o = world.orbs[i];
-    m.visible = o.alive;
-    if (!o.alive) return;
-    m.position.set(o.x, 0.45, -o.y);
-    m.scale.setScalar(1 + 0.2 * Math.sin(t * 14));
+  }
+  for (const o of world.orbs) {
+    if (!o.alive) continue;
+    putInst(orbInst, o.x, 0.45, -o.y, 1 + 0.2 * Math.sin(t * 14));
     if (playing && Math.random() < 0.7) emitP(o.x, 0.45, -o.y, rr(0.4), rr(0.4), -o.vy * 0.1, FX.orb, 0.22, 0.3, 0, 1);
-  });
+  }
+  laserInst.instanceMatrix.needsUpdate = orbInst.instanceMatrix.needsUpdate = true;
   barrierMeshes.forEach((m, i) => { m.visible = i < world.barrier; m.material.opacity = 0.6 + 0.3 * Math.sin(t * 6 + i); });
 
   drawEffects(dt);
@@ -2045,11 +2128,68 @@ function draw(dt) {
 
   bannerT = Math.max(0, bannerT - (playing ? dt : 0));
   setUI('banner', 'show', bannerT > 0 && playing);
-  setUI('stage', 'text', String(stageIndex + 1));
+  setUI('stage', 'text', `${stageIndex + 1}/${STAGES.length} · ${STAGES[stageIndex].name}`);
   setUI('lives', 'text', String(Math.max(0, lives)));
-  setUI('mode', 'text', `${(rawMouse && locked() ? 'raw' : inputMode).toUpperCase()} ×${multiplier()}`);
+  setUI('pips', 'text', '●'.repeat(clamp(lives, 0, 8)));
+  const mult = multiplier();
+  setUI('mode', 'text', frenzyT > 0 ? `FRENZY ${mult}×` : `×${mult}`);
+  setUI('mode', 'hot', frenzyT > 0);
+  setUI('combo', 'text', combo > 1 ? `COMBO ${combo}` : '');
+  const boss = world.boss && world.boss.alive !== false ? world.boss : null;
+  setUI('bosshp', 'hidden', !boss);
+  if (boss) { const f = Math.round(boss.hits / boss.maxHits * 50) / 50; if (_ui.bossF !== f) { _ui.bossF = f; $('bosshp').querySelector('s').style.transform = `scaleX(${f})`; } }
   drawPills();
+  drawActions(dt);
   drawPopups(dt);
+}
+
+// Live button key: each row lights only while its button does something right now.
+let lmbFlash = 0, strikeFlash = 0;
+const _act = {};
+function setAct(id, on, hot, text, bar, extra) {
+  const a = _act[id] ??= { el: $(id), span: $(id).querySelector('span'), bar: $(id).querySelector('s') };
+  if (a.on !== on) { a.on = on; a.el.classList.toggle('on', on); }
+  if (a.hot !== hot) { a.hot = hot; a.el.classList.toggle('hot', hot); }
+  if (a.text !== text) { a.text = text; a.span.textContent = text; }
+  if (a.bar && a.f !== bar) { a.f = bar; a.bar.style.transform = `scaleX(${bar})`; }
+  if (extra && a.extra !== extra) { a.el.classList.toggle(a.extra, false); a.extra = extra; if (extra !== '-') a.el.classList.add(extra); }
+}
+function drawActions(dt) {
+  lmbFlash = Math.max(0, lmbFlash - dt); strikeFlash = Math.max(0, strikeFlash - dt);
+  const docked = world.balls.some(b => b.docked), flying = world.balls.some(b => !b.docked), q = v => Math.round(clamp(v, 0, 1) * 10) / 10;
+  if (docked) setAct('act-l', true, false, 'LAUNCH', 1, '-');
+  else if (laserTier > 0) setAct('act-l', true, lmbFlash > 0, `FIRE LASER ×${laserTier}`, 1, 'laser');
+  else setAct('act-l', false, false, 'LASER (GET L)', 0, '-');
+  const catching = world.catchT > 0;
+  if (strikeFlash > 0) setAct('act-r', true, true, 'STRIKE!', 1);
+  else if (flying) setAct('act-r', true, false, 'TAP: POWER-STRIKE', q(1 - strikeCd / 0.45));
+  else setAct('act-r', catching, false, catching ? 'TAP: POWER-STRIKE' : 'POWER-STRIKE', catching ? 1 : 0);
+  setUI('act-g', 'hidden', !catching);
+  if (catching) setAct('act-g', !!world.grip, !!world.grip, world.grip ? 'GRIP HELD' : 'HOLD: CATCH GRIP');
+  setAct('act-m', flying && pulseCd <= 0, false, pulseCd > 0 ? `SHOCK PULSE ${Math.ceil(pulseCd)}s` : 'SHOCK PULSE', q(1 - pulseCd / 3));
+}
+
+// Wings sit just outside the arena walls, at paddle eye level; narrow screens dock them above and below.
+function placeWings() {
+  const H = ARENA_HALF_H, W = ARENA_HALF_W;
+  _pv.set(-(W + 0.7), 0.8, H * 0.15).project(camera); const lx = (_pv.x * 0.5 + 0.5) * innerWidth, wy = (0.5 - _pv.y * 0.5) * innerHeight;
+  _pv.set(W + 0.7, 0.8, H * 0.15).project(camera); const rx = (_pv.x * 0.5 + 0.5) * innerWidth;
+  const narrow = innerWidth < 880 || lx < 236 + 20 + 12;
+  document.body.classList.toggle('narrow', narrow);
+  const L = $('wing-l'), R = $('actions');
+  if (narrow) {
+    _pv.set(0, 0.8, -(H + 0.6)).project(camera); const top = (0.5 - _pv.y * 0.5) * innerHeight;
+    _pv.set(0, 0, H + 0.8).project(camera); const bottom = (0.5 - _pv.y * 0.5) * innerHeight;
+    L.style.top = '6px'; L.style.right = ''; L.style.maxHeight = `${Math.max(60, top - 12)}px`;
+    R.style.top = `${Math.round(bottom + 6)}px`; R.style.left = '';
+  } else {
+    L.style.maxHeight = '';
+    L.style.left = ''; L.style.right = `${Math.round(innerWidth - lx + 20)}px`;
+    L.style.top = `${Math.round(clamp(wy - 230, 70, innerHeight - 520))}px`;
+    R.style.left = `${Math.round(rx + 20)}px`; R.style.right = '';
+    R.style.top = `${Math.round(clamp(wy - 40, 70, innerHeight - 220))}px`;
+  }
+  L.classList.add('placed'); R.classList.add('placed');
 }
 
 // The DOM is touched only when a shown value changes.
@@ -2058,7 +2198,7 @@ function setUI(id, kind, value) {
   const key = id + kind;
   if (_ui[key] === value) return;
   _ui[key] = value;
-  if (kind === 'text') $(id).textContent = value; else $(id).classList.toggle(kind, value);
+  if (kind === 'text') $(id).textContent = value; else if (kind === 'hidden') $(id).hidden = value; else $(id).classList.toggle(kind, value);
 }
 
 // Floating arcade callouts: a fixed pool of 12, placed by projecting the world point to the screen.
@@ -2091,18 +2231,20 @@ function drawPills() {
   const w = world;
   const stack = {
     E: [expandTier, `×${expandTier}`, 1], L: [laserTier, `×${laserTier}`, 1], B: [w.barrier, '●'.repeat(w.barrier), 1],
-    P: [w.pierceT > 0, `×${w.pierceN}`, w.pierceT / 30], C: [w.catchT > 0, '', w.catchT / 40],
-    Z: [w.zapT > 0, `×${w.zapN}`, w.zapT / 30], S: [w.slowT > 0, `×${w.slowN}`, w.slowT / 30],
-    D: [shrinkT > 0, '', shrinkT / SHRINK_TIME], F: [frenzyT > 0, '2×', frenzyT / FRENZY_TIME],
+    P: [w.pierceT > 0, `×${w.pierceN} ${Math.ceil(w.pierceT)}s`, w.pierceT / 30], C: [w.catchT > 0, `${Math.ceil(w.catchT)}s`, w.catchT / 40],
+    Z: [w.zapT > 0, `×${w.zapN} ${Math.ceil(w.zapT)}s`, w.zapT / 30], S: [w.slowT > 0, `×${w.slowN} ${Math.ceil(w.slowT)}s`, w.slowT / 30],
+    D: [shrinkT > 0, `${Math.ceil(shrinkT)}s`, shrinkT / SHRINK_TIME], F: [frenzyT > 0, `2× ${Math.ceil(frenzyT)}s`, frenzyT / FRENZY_TIME],
   };
   for (const [k, [on, label, frac]] of Object.entries(stack)) {
     const p = pills[k];
     if (p.el.hidden === !!on) p.el.hidden = !on;
     if (!on) continue;
     if (p.text !== label) { p.text = label; p.label.textContent = label; }
-    const pct = Math.round(Math.min(1, frac) * 100);
-    if (p.pct !== pct) { p.pct = pct; p.bar.style.width = `${pct}%`; }
+    const pct = Math.round(Math.min(1, frac) * 50) * 2;   // 2% steps: smooth bars, few DOM writes
+    if (p.pct !== pct) { p.pct = pct; p.bar.style.transform = `scaleX(${pct / 100})`; }
   }
+  const any = Object.values(stack).some(v => v[0]);
+  if (_ui.noStack !== any) { _ui.noStack = any; $('no-stack').hidden = any; }
 }
 
 // Read-only handle for tests and later work.
