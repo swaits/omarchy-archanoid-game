@@ -89,7 +89,7 @@ async function launchChromium() {
   const chromeArgs = [
     ...(isShell ? [] : ['--headless=new']),
     '--no-sandbox', '--disable-dev-shm-usage', '--disable-extensions',
-    ...(useSwift ? ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] : ['--ignore-gpu-blocklist']),
+    ...(useSwift ? ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] : ['--use-angle=gl-egl', '--ignore-gpu-blocklist']),
     '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0',
     `--user-data-dir=${userDataDir}`, '--window-size=1280,800', 'about:blank',
   ];
