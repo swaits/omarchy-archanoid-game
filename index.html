@@ -50,7 +50,7 @@
 <div id="title" class="screen show"><div>
   <h1>ARCHANOID</h1>
   <p>Break every brick. Keep the ball in play with your paddle.</p>
-  <p>Move the <span class="key">mouse</span> or swipe the <span class="key">trackpad</span> · <span class="key">Click</span> or <span class="key">Space</span> to launch</p>
+  <p><span class="key">Mouse</span> moves the paddle · <span class="key">Left Click / Z</span> launch &amp; laser · <span class="key">Right Click / X</span> magnet pull &amp; power-strike</p>
   <p class="dim">Click or Space to start · H for all controls</p>
   <p id="continue" class="key"></p>
   <button id="new-run-title" class="new-run" type="button" hidden>New Run</button>
@@ -76,13 +76,14 @@
   <h1>CONTROLS</h1>
   <table>
     <tr><td class="key">Mouse / Trackpad</td><td>Move the paddle (two-finger swipe works too)</td></tr>
-    <tr><td class="key">Click / Space</td><td>Launch the ball, start, play again</td></tr>
-    <tr><td class="key">Hold Click / Space</td><td>Fire lasers (with the L power-up)</td></tr>
+    <tr><td class="key">Left Click / Z / Space</td><td>Launch the ball; hold to fire lasers (L)</td></tr>
+    <tr><td class="key">Right Click / X</td><td>Hold: magnet pulls capsules · tap as the ball lands: Power-Strike</td></tr>
+    <tr><td class="key">Middle Click</td><td>Shock pulse: knocks nearby falling balls back up (cooldown)</td></tr>
     <tr><td class="key">G</td><td>Raw Mouse (pointer lock) on or off</td></tr>
     <tr><td class="key">M</td><td>Sound on or off</td></tr>
     <tr><td class="key">Esc / P</td><td>Pause, resume</td></tr>
     <tr><td class="key">Q</td><td>From pause, back to Game Vibes</td></tr>
-    <tr><td class="key">← → / A D</td><td>Move the paddle with keys</td></tr>
+    <tr><td class="key dim">← → / A D</td><td class="dim">Move the paddle with keys (fallback)</td></tr>
     <tr><td class="key">H / ?</td><td>This help</td></tr>
   </table>
   <p class="dim">Press any key to close</p>
@@ -216,7 +217,7 @@ addEventListener('resize', () => {
 // frame for the screens, and once per simulation step inside update(), so a press is never lost or doubled.
 const ACTIONS = {
   left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
-  action: ['Space', 'Enter'], pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash', 'KeyH'],
+  action: ['Space', 'Enter', 'KeyZ'], strike: ['KeyX'], pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash', 'KeyH'],
 };
 const _held = new Set(), _pressed = new Set(), _stepPressed = new Set();
 let _inStep = false;
@@ -605,6 +606,7 @@ function substep(w, b, h, px) {
     b.x += ex * push; b.y += ey * push;
     nx += ex; ny += ey; hit = true;
     hitBrick(w, br, b);
+    if (b.charged) { b.charged = false; w.emit('strikeHit', { brick: br }); if (br.alive) hitBrick(w, br, null); }
     zapFrom(w, br);
   }
   if (hit) {
@@ -812,7 +814,7 @@ let rawMouse = saved.get('rawMouse', false), inputMode = 'mouse', _rawExiting = 
 let frameNo = 0, lastPointerLagFrames = 0, _lagPending = false, _lagFrame = 0, _stepSubsteps = 0, substepsPerFrame = 0;
 const _xHistory = [];                                  // {t, x}: recent paddle positions, for its velocity
 let expandTier = 0, laserTier = 0, laserCd = 0, sinceDrop = 0, hitStop = 0, mouseHeld = false, bannerT = 0, recoil = 0, gameTime = 0;
-let composer = null;
+let composer = null, rightHeld = false, strikeWindow = 0, strikeCd = 0, pulseCd = 0, powerStrikeCount = 0, lastHitBall = null, lastHitAge = 9;
 
 let paddleMesh, ballMeshes = [], haloMeshes = [], brickMeshes = [], brickColors;
 
@@ -894,9 +896,13 @@ canvas.addEventListener('pointerdown', event => {
     p?.catch?.(() => { try { canvas.requestPointerLock()?.catch?.(() => {}); } catch {} });
   } catch {}
 });
-canvas.addEventListener('pointerdown', event => { if (event.button === 0) mouseHeld = true; });
-addEventListener('pointerup', event => { if (event.button === 0) mouseHeld = false; });
-addEventListener('blur', () => { mouseHeld = false; if (state === 'playing') show('paused'); });
+canvas.addEventListener('pointerdown', event => { if (event.button === 0) mouseHeld = true; if (event.button === 2) rightHeld = true; });
+// right click never opens a menu and middle click never autoscrolls while playing
+addEventListener('contextmenu', event => { if (state === 'playing' || event.target === canvas) event.preventDefault(); });
+addEventListener('mousedown', event => { if (event.button === 1 && (state === 'playing' || event.target === canvas)) event.preventDefault(); });
+addEventListener('auxclick', event => { if (event.button === 1) event.preventDefault(); });
+addEventListener('pointerup', event => { if (event.button === 0) mouseHeld = false; if (event.button === 2) rightHeld = false; });
+addEventListener('blur', () => { mouseHeld = rightHeld = false; if (state === 'playing') show('paused'); });
 
 document.addEventListener('pointerlockchange', () => {
   if (!locked() && state === 'playing' && !_rawExiting) {              // Esc while locked lands here
@@ -1064,6 +1070,23 @@ function applyPowerup(type) {
   for (let i = 0; i < 30; i++) emitP(paddle.x + rr(paddle.hw), 0.35, -paddle.y + rr(0.2), rr(1), 2 + Math.random() * 4, rr(1), col, 0.22, 0.6, -4);
   chord(523 * (1 + PW_TYPES.indexOf(type) * 0.06));
 }
+// Kinetic Power-Strike: the struck ball's next brick hit deals +1 damage and bonus points; speed unchanged.
+function powerStrike(b) {
+  b.charged = true;
+  powerStrikeCount++;
+  strikeCd = 0.45;
+  sound(70, 0.25, 'sine', 40, 0.3); sound(880, 0.08, 'square', 1760, 0.06); noise(0.08, 0.15, 900);
+  shake = Math.max(shake, 0.15);
+  ringAt(b.x, paddle.y, 0.3, 0.3, 2.6, FX.strike, 0.4);
+  for (let i = 0; i < 34; i++) emitP(b.x + rr(0.3), 0.35, -paddle.y, rr(3), 4 + Math.random() * 6, -Math.random() * 2, FX.strike, 0.26, 0.55, -9);
+}
+function shockPulse() {
+  pulseCd = 3;
+  sound(160, 0.3, 'triangle', 480, 0.12);
+  ringAt(paddle.x, paddle.y, 0.3, 0.5, 4, FX.paddle, 0.45);
+  burst(paddle.x, paddle.y + 0.5, 0.35, 30, FX.paddle, 7, 0.4, 0.22, 2);
+  for (const b of world.balls) if (!b.docked && b.vy < 0 && Math.hypot(b.x - paddle.x, b.y - paddle.y) < 3.2) { b.vy = Math.abs(b.vy); normalizeBall(b); }
+}
 function fireLasers() {
   const xs = laserTier >= 2 ? [-0.78, 0, 0.78] : [-0.78, 0.78];
   for (const k of xs) {
@@ -1083,6 +1106,8 @@ function brickColor(br) {
 function onWorldEvent(type, data) {
   if (type === 'paddle') {
     combo = 0;
+    lastHitBall = data.ball; lastHitAge = 0;
+    if (strikeWindow > 0) { strikeWindow = 0; powerStrike(data.ball); }
     sound(196 + Math.abs(data.offset) * 120, 0.09, 'triangle', 294, 0.2);
     noise(0.03, 0.06, 1500);
     const b = data.ball;
@@ -1185,6 +1210,11 @@ function onWorldEvent(type, data) {
     noise(0.2, 0.2, 1200);
     sound(300, 0.2, 'square', 90, 0.1);
     burst(data.x, data.y, 0.4, 36, FX.orb, 7, 0.45, 0.24, 4);
+  } else if (type === 'strikeHit') {
+    score += 150 * multiplier();
+    ringAt(data.brick.x, data.brick.y, 0.4, 0.3, 2.4, FX.strike, 0.4);
+    burst(data.brick.x, data.brick.y, 0.4, 26, FX.strike, 8, 0.5, 0.26, 4);
+    noise(0.12, 0.16, 1800);
   } else if (type === 'lost') {
     burst(data.ball.x, -ARENA_HALF_H, 0.3, 20, FX.lost, 4, 0.5, 0.22, 4);
     hooks.ballLost(data.ball);
@@ -1228,7 +1258,7 @@ function build() {
     paddle: fx(PALETTE.accent), wall: fx(PALETTE.cyan), gold: fx(PALETTE.yellow), explode: fx(PALETTE.orange), hot: fx(PALETTE.yellow),
     pierce: fx(PALETTE.orange), zap: fx(PALETTE.yellow), bumper: fx(PALETTE.magenta), portal: fx(PALETTE.cyan), shield: fx(PALETTE.blue),
     regen: fx(PALETTE.green), laser: fx(PALETTE.red), orb: fx(PALETTE.red), lost: fx(PALETTE.red), trail: fx(PALETTE.cyan), chrono: fx(PALETTE.magenta),
-    thrust: fx(PALETTE.orange), dust: DARK ? mix(PALETTE.muted, PALETTE.foreground, 0.4) : mix(PALETTE.muted, PALETTE.background, 0.1),
+    thrust: fx(PALETTE.orange), strike: fx(PALETTE.yellow), magnet: fx(PALETTE.green), dust: DARK ? mix(PALETTE.muted, PALETTE.foreground, 0.4) : mix(PALETTE.muted, PALETTE.background, 0.1),
   });
   FX.pw = { E: fx(PALETTE.blue), L: fx(PALETTE.red), M: fx(PALETTE.cyan), P: fx(PALETTE.orange), C: fx(PALETTE.green), B: fx(PALETTE.accent), Z: fx(PALETTE.yellow), S: fx(PALETTE.magenta), '+': fx(PALETTE.green) };
 
@@ -1630,7 +1660,14 @@ function update(dt) {
     if (laserCd <= 0 && (isHeld('action') || mouseHeld)) { fireLasers(); laserCd = LASER_COOLDOWN[laserTier]; }
   }
 
-  if (!docked) tapLaunch = false;                       // a tap only ever launches a ball that is waiting
+  if (!docked) tapLaunch = false;
+  // Button 2: a press opens a ~170ms Power-Strike window (or strikes a ball that just landed); holding pulls capsules
+  strikeWindow = Math.max(0, strikeWindow - dt); strikeCd = Math.max(0, strikeCd - dt); pulseCd = Math.max(0, pulseCd - dt); lastHitAge += dt;
+  if ((wasClicked(2) || wasPressed('strike')) && strikeCd <= 0) {
+    if (lastHitBall && lastHitAge < 0.17 && !lastHitBall.docked && world.balls.includes(lastHitBall)) powerStrike(lastHitBall);
+    else { strikeWindow = 0.17; strikeCd = 0.45; }
+  }
+  if (wasClicked(1) && pulseCd <= 0) shockPulse();                       // a tap only ever launches a ball that is waiting
   if (hitStop > 0) { hitStop -= dt; return; }           // a beat of impact; the paddle still follows the input
 
   const before = world.substeps;
@@ -1640,7 +1677,8 @@ function update(dt) {
   for (const c of capsules) {
     if (!c.alive) continue;
     c.y -= 3.1 * dt;
-    if (world.catchT > 0 && c.y < 2) c.x += clamp(paddle.x - c.x, -1, 1) * 3.2 * dt;     // magnet field
+    const magnet = (world.catchT > 0 ? 3.2 : 0) + (rightHeld || isHeld('strike') ? (world.catchT > 0 ? 5 : 2.6) : 0);
+    if (magnet && c.y < 3) c.x += clamp(paddle.x - c.x, -1, 1) * magnet * dt;           // magnet field
     if (Math.abs(c.x - paddle.x) < paddle.hw + 0.4 && Math.abs(c.y - paddle.y) < paddle.hh + 0.3) { c.alive = false; applyPowerup(c.type); }
     else if (c.y < -ARENA_HALF_H - 1) c.alive = false;
   }
@@ -1786,12 +1824,19 @@ function draw(dt) {
     if (speed > 25 && Math.random() < 0.6) emitP(paddle.x - Math.sign(paddle.vel) * paddle.hw, 0.3, -paddle.y, -paddle.vel * 0.15 + rr(1), Math.random() * 3, rr(1), FX.paddle, 0.16, 0.35, -6);
   }
 
+  // magnet field arcs while Button 2 is held
+  if (playing && (rightHeld || isHeld('strike'))) {
+    for (let k = 0; k < 6; k++) {
+      const s = Math.random() < 0.5 ? -1 : 1, u = Math.random(), x0 = paddle.x + s * paddle.hw;
+      emitP(x0 - s * u * paddle.hw * 0.9, 0.3 + Math.sin(u * Math.PI) * 1.2, -paddle.y - 0.2, -s * 1.5, 0.5, -1.5 - Math.random(), FX.magnet, 0.2, 0.35, 0, 1);
+    }
+  }
   // balls, comet trails, auras, chrono rings
   const trailCol = world.pierceT > 0 ? FX.pierce : world.zapT > 0 ? FX.zap : FX.trail;
   ballMeshes.forEach((m, i) => {
     const b = world.balls[i], h = haloMeshes[i];
     m.visible = !!b;
-    h.visible = !!b && (world.pierceT > 0 || world.zapT > 0);
+    h.visible = !!b && (world.pierceT > 0 || world.zapT > 0 || !!b.charged);
     if (!b) return;
     m.position.set(b.x, BALL_RADIUS, -b.y);
     h.position.copy(m.position);
@@ -1918,6 +1963,8 @@ window.__ARCHANOID__ = Object.freeze({
   get lastPointerLagFrames() { return lastPointerLagFrames; },
   get substepsPerFrame() { return substepsPerFrame; },
   get stageCount() { return STAGES.length; },
+  get rightButtonActive() { return rightHeld || isHeld('strike'); },
+  get powerStrikeCount() { return powerStrikeCount; },
   get stageName() { return STAGES[stageIndex].name; },
   get activePowerups() {
     const w = world;
