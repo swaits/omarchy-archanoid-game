@@ -373,15 +373,16 @@ try {
       const std = hasSim ? a.simulateDrops(500, 'standard') : null;
       const hwBefore = a.paddleHalfW;
       const okD = a.spawnTestPowerup('D');
+      const multBefore = a.multiplier;
       const okF = a.spawnTestPowerup('F');
-      return { std, okD, okF, mult: a.multiplier, ap: a.activePowerups, hwBefore };
+      return { std, okD, okF, multBefore, multAfter: a.multiplier, ap: a.activePowerups, hwBefore };
     })()`);
     if (extra.std) {
       const rate = extra.std.rate ?? (extra.std.drops / 500);
       check('balanced standard drop rate (<=15%)', rate > 0.02 && rate <= 0.15, JSON.stringify(extra.std));
     }
     if (extra.okD) check('Shrink (D) hazard works', extra.okD === true, `D=${JSON.stringify(extra.ap?.D)}`);
-    if (extra.okF) check('Frenzy (F) 2x score works', extra.mult === 2, `multiplier=${extra.mult}`);
+    if (extra.okF) check('Frenzy (F) 2x score works', extra.multAfter === extra.multBefore * 2 && extra.ap?.F?.seconds > 0, `multiplier=${extra.multBefore}->${extra.multAfter} F=${JSON.stringify(extra.ap?.F)}`);
   } else console.log('  SKIP power-up stacking: spawnTestPowerup not present on core (expected; will activate when polish merges)');
   if (caps.jump === 'function' && caps.stageCount > 1) {
     for (let s = 1; s <= caps.stageCount; s++) {
