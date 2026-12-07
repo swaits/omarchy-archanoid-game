@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dodge</title>
-<meta name="description" content="Dodge the falling blocks for as long as you can">
+<title>Archanoid</title>
+<meta name="description" content="Modern 3D Arkanoid with precision mouse & trackpad controls">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--foreground); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
   canvas { display: block; }
@@ -17,6 +17,9 @@
   .screen p { margin: 8px 0; font-size: 18px; }
   .key { color: var(--accent); }
   .dim { color: color-mix(in srgb, var(--foreground) 55%, var(--background)); }
+  #hud > span { white-space: nowrap; }
+  #raw-toggle { margin: 10px 0 4px; padding: 8px 16px; font: inherit; font-size: 16px; color: var(--foreground); background: color-mix(in srgb, var(--accent) 18%, var(--background)); border: 1px solid var(--accent); border-radius: 8px; cursor: pointer; }
+  #raw-toggle:hover { background: color-mix(in srgb, var(--accent) 32%, var(--background)); }
   #help table { margin: 12px auto; border-spacing: 20px 6px; font-size: 18px; text-align: left; }
 </style>
 <!-- three.js 0.180 and its bloom passes, as one global THREE. Game Vibes keeps
@@ -25,18 +28,20 @@
 <script src="../three.min.js"></script>
 </head>
 <body>
-<div id="hud"><span id="score">0</span><span class="dim">BEST <span id="best">—</span></span></div>
+<div id="hud"><span>SCORE <span id="score">0</span></span><span>STAGE <span id="stage">1</span></span><span>BALLS <span id="lives">3</span></span><span class="dim" id="mode">MOUSE ×1</span><span class="dim">BEST <span id="best">—</span></span></div>
 
 <div id="title" class="screen show"><div>
-  <h1>DODGE</h1>
-  <p>Stay clear of the falling blocks for as long as you can.</p>
-  <p><span class="key">←</span> <span class="key">→</span> or <span class="key">A</span> <span class="key">D</span> to move · <span class="key">Space</span> to start</p>
-  <p class="dim">? for all controls</p>
+  <h1>ARCHANOID</h1>
+  <p>Break every brick. Keep the ball in play with your paddle.</p>
+  <p>Move the <span class="key">mouse</span> or swipe the <span class="key">trackpad</span> · <span class="key">Click</span> or <span class="key">Space</span> to launch</p>
+  <p class="dim">Click or Space to start · ? for all controls</p>
 </div></div>
 
 <div id="paused" class="screen"><div>
   <h1>PAUSED</h1>
   <p>Press <span class="key">Esc</span> to resume</p>
+  <button id="raw-toggle" type="button">Raw Mouse (Pointer Lock): Off</button>
+  <p class="dim">or press <span class="key">G</span></p>
   <p class="leave">Press <span class="key">Q</span> to go back to Game Vibes</p>
 </div></div>
 
@@ -44,16 +49,19 @@
   <h1 id="over-title">GAME OVER</h1>
   <p id="over-detail"></p>
   <p id="over-best" class="key"></p>
-  <p>Press <span class="key">Space</span> to play again</p>
+  <p>Click or press <span class="key">Space</span> to play again</p>
 </div></div>
 
 <div id="help" class="screen"><div>
   <h1>CONTROLS</h1>
   <table>
-    <tr><td class="key">← → / A D</td><td>Move</td></tr>
-    <tr><td class="key">Space</td><td>Start, play again</td></tr>
-    <tr><td class="key">Esc / P</td><td>Pause, resume, back to all games</td></tr>
+    <tr><td class="key">Mouse / Trackpad</td><td>Move the paddle (two-finger swipe works too)</td></tr>
+    <tr><td class="key">Click / Space</td><td>Launch the ball, start, play again</td></tr>
+    <tr><td class="key">G</td><td>Raw Mouse (pointer lock) on or off</td></tr>
     <tr><td class="key">M</td><td>Sound on or off</td></tr>
+    <tr><td class="key">Esc / P</td><td>Pause, resume</td></tr>
+    <tr><td class="key">Q</td><td>From pause, back to Game Vibes</td></tr>
+    <tr><td class="key">← → / A D</td><td>Move the paddle with keys</td></tr>
     <tr><td class="key">?</td><td>This help</td></tr>
   </table>
   <p class="dim">Press any key to close</p>
@@ -67,7 +75,7 @@
 // as it opens; the colours written here only stand in without one, so leave them and take
 // every colour in the game from PALETTE.
 // =============================================================================
-const NAME = 'dodge';
+const NAME = 'archanoid';
 const PALETTE = themed({
   mode: 'dark',
   background: '#1a1b26', foreground: '#a9b1d6', accent: '#7aa2f7', muted: '#414868',
@@ -258,101 +266,630 @@ let state = 'title', score = 0, best = saved.get('best', null), shake = 0;
 let _helpFrom = 'title';
 
 // =============================================================================
-// THE GAME — replace this whole section with your game, keeping its shape:
-//   build()            once, at load: meshes, materials, lights, anything reused
-//   reset()            before every round: put everything back to the start
-//   update(dt)         every fixed step while playing: input, movement, rules
-//   draw(dt, alpha)    optional, every frame in every state: animation and effects that change no rules
-//   resized()          optional, at load and when the window changes: fit the camera
-//   screenInput(code)  optional, keys on the title and end screens; return true to keep a key from starting
-//   score              what the HUD shows; set it as the game goes
-//   random()           use instead of Math.random(), so #seed=1 plays the same round every time
-//   endRound(won, { title, detail })   call when the round is lost (false) or won (true)
+// THE GAME — Archanoid.
+// Physics runs in a flat 2D plane: x is across, y runs up the screen (top wall at +ARENA_HALF_H,
+// paddle near -ARENA_HALF_H). The 3D world draws that plane on the floor: world x = x, world z = -y.
+// Physics is pure functions over a `world` object (makeWorld/stepWorld), so the live game and
+// runTunnelStressTest share exactly the same code. Extension points for power-ups: `hooks`.
 // =============================================================================
-const ARENA = 8;               // half-width the player can move in
-let player, blocks = [], spawnTimer, speed;
-const blockGeometry = new THREE.BoxGeometry(1.4, 1.4, 1.4);
-let blockMaterials;
+const ARENA_HALF_W = 8, ARENA_HALF_H = 10.5, BALL_RADIUS = 0.3;
+const PADDLE_Y = -9, PADDLE_HALF_W = 1.3, PADDLE_HALF_H = 0.28;
+const BALL_SPEED = 11, BALL_SPEED_MAX = 16;            // world units per second
+const MAX_BOUNCE = 62 * Math.PI / 180;                  // strike offset ±1 -> ±62° from straight up
+const MAX_ANGLE = 74 * Math.PI / 180;                   // after English, never flatter than this
+const ENGLISH = 0.12, ENGLISH_MAX = 0.3, MIN_VY = 0.25;  // spin per unit of paddle speed; caps as share of ball speed
+const SUBSTEP_REACH = BALL_RADIUS * 0.35;               // the ball never moves further than this per substep
+const POINTER_MARGIN = 0.09;                            // middle 82% of the canvas spans the whole paddle travel
+const KEY_SPEED = 20, VEL_WINDOW_MS = 35, AUTO_LAUNCH = 3, START_LIVES = 3, MAX_BALLS = 6;
+const BRICK_W = 1.4, BRICK_H = 0.5, BRICK_GAP = 0.12, BRICK_TOP = ARENA_HALF_H - 2.2, BRICK_COLS = 10, BRICK_ROWS_MAX = 8;
+
+// Brick kinds. hits: Infinity never breaks and doesn't count toward a clear.
+const BRICK_TYPES = {
+  standard: { hits: 1, points: 50 },
+  armored: { hits: 2, points: 120 },
+  gold: { hits: Infinity, points: 0 },
+  explosive: { hits: 1, points: 80, explode: true },
+};
+const BRICK_LEGEND = { s: 'standard', a: 'armored', g: 'gold', x: 'explosive' };
+// One string per row, top row first, BRICK_COLS characters; '.' is empty.
+const STAGES = [
+  { name: 'Stage 1', rows: [
+    'aaaaaaaaaa',
+    'ssssssssss',
+    'sssxssxsss',
+    'ssssssssss',
+    'ss.ssss.ss',
+    'sg.s..s.gs',
+  ] },
+];
+
+// Power-up and effect hook points; the game calls these and `polish` fills them in.
+const hooks = {
+  brickDestroyed(brick, ball) {},
+  paddleHit(ball) {},
+  ballLost(ball) {},
+  stageStart(index) {},
+};
+
+const clamp = THREE.MathUtils.clamp;
+
+// ---- pure physics -----------------------------------------------------------
+function makeWorld() {
+  return {
+    halfW: ARENA_HALF_W, halfH: ARENA_HALF_H,
+    paddle: { x: 0, prevX: 0, y: PADDLE_Y, hw: PADDLE_HALF_W, hh: PADDLE_HALF_H, vel: 0 },
+    balls: [], bricks: [], substeps: 0, probe: null, emit() {},
+  };
+}
+
+function loadBricks(w, stage) {
+  w.bricks = [];
+  stage.rows.forEach((row, r) => [...row].forEach((ch, c) => {
+    const type = BRICK_LEGEND[ch];
+    if (!type) return;
+    w.bricks.push({
+      type, row: r, col: c, alive: true, hits: BRICK_TYPES[type].hits, flash: 0,
+      x: (c - (BRICK_COLS - 1) / 2) * (BRICK_W + BRICK_GAP), y: BRICK_TOP - r * (BRICK_H + BRICK_GAP),
+      hw: BRICK_W / 2, hh: BRICK_H / 2,
+    });
+  }));
+}
+
+const bricksLeft = w => w.bricks.reduce((n, b) => n + (b.alive && b.hits !== Infinity ? 1 : 0), 0);
+const paddleMaxX = w => w.halfW - w.paddle.hw;
+
+function makeBall(w, speed = BALL_SPEED) {
+  return { x: w.paddle.x, y: w.paddle.y + w.paddle.hh + BALL_RADIUS + 0.01, vx: 0, vy: 0, speed, maxSpeed: speed * BALL_SPEED_MAX / BALL_SPEED, docked: true, dockOffset: 0, lost: false };
+}
+
+// Keep |vy| >= MIN_VY of the speed (no endless sideways rallies) and the speed exact.
+function normalizeBall(b) {
+  const min = b.speed * MIN_VY;
+  if (Math.abs(b.vy) < min) {
+    b.vy = (b.vy < 0 ? -1 : 1) * min;
+    b.vx = (b.vx < 0 ? -1 : 1) * Math.sqrt(b.speed * b.speed - min * min);
+  } else {
+    const k = b.speed / (Math.hypot(b.vx, b.vy) || 1);
+    b.vx *= k; b.vy *= k;
+  }
+}
+
+function launchBall(w, b) {
+  const p = w.paddle;
+  let a = (b.dockOffset / p.hw) * 0.35 + clamp(p.vel * 0.012, -0.35, 0.35);
+  if (Math.abs(a) < 0.05) a = 0.17;                      // never straight up: a slight angle to start
+  a = clamp(a, -0.6, 0.6);
+  b.docked = false;
+  b.vx = Math.sin(a) * b.speed;
+  b.vy = Math.cos(a) * b.speed;
+}
+
+function hitBrick(w, br, ball) {
+  if (!br.alive) return;
+  br.flash = 1;
+  if (br.hits === Infinity) { w.emit('brick', { brick: br, ball, destroyed: false }); return; }
+  br.hits--;
+  if (br.hits > 0) { w.emit('brick', { brick: br, ball, destroyed: false }); return; }
+  br.alive = false;
+  ball.speed = Math.min(ball.speed * 1.012, ball.maxSpeed);
+  w.emit('brick', { brick: br, ball, destroyed: true });
+  if (BRICK_TYPES[br.type].explode) {
+    w.emit('explode', { brick: br });
+    for (const o of w.bricks) {
+      if (o.alive && o.hits !== Infinity && Math.abs(o.row - br.row) <= 1 && Math.abs(o.col - br.col) <= 1) { o.hits = 1; hitBrick(w, o, ball); }
+    }
+  }
+}
+
+// Does the segment (x0,y0)->(x1,y1) pass through the open box centred at (cx,cy)? (probe only)
+function segmentHitsBox(x0, y0, x1, y1, cx, cy, hw, hh) {
+  if (Math.max(x0, x1) <= cx - hw || Math.min(x0, x1) >= cx + hw || Math.max(y0, y1) <= cy - hh || Math.min(y0, y1) >= cy + hh) return false;
+  let t0 = 0, t1 = 1;
+  const dx = x1 - x0, dy = y1 - y0;
+  if (Math.abs(dx) > 1e-12) {
+    let a = (cx - hw - x0) / dx, b = (cx + hw - x0) / dx;
+    if (a > b) [a, b] = [b, a];
+    t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+  }
+  if (Math.abs(dy) > 1e-12) {
+    let a = (cy - hh - y0) / dy, b = (cy + hh - y0) / dy;
+    if (a > b) [a, b] = [b, a];
+    t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+  }
+  return t0 < t1;
+}
+
+function substep(w, b, h, px) {
+  const R = BALL_RADIUS, p = w.paddle, probe = w.probe;
+  const ox = b.x, oy = b.y;
+  b.x += b.vx * h;
+  b.y += b.vy * h;
+
+  if (probe) {
+    for (const br of w.bricks) if (br.alive && segmentHitsBox(ox, oy, b.x, b.y, br.x, br.y, br.hw - 1e-6, br.hh - 1e-6)) probe.tunnels++;
+    if (b.vy < 0 && segmentHitsBox(ox, oy, b.x, b.y, px, p.y, p.hw - 1e-6, p.hh - 1e-6)) probe.tunnels++;
+  }
+
+  // walls: reflect the overshoot back in
+  const minX = -w.halfW + R, maxX = w.halfW - R, maxY = w.halfH - R;
+  if (b.x < minX) { b.x = Math.min(maxX, 2 * minX - b.x); b.vx = Math.abs(b.vx); normalizeBall(b); w.emit('wall', { ball: b }); }
+  else if (b.x > maxX) { b.x = Math.max(minX, 2 * maxX - b.x); b.vx = -Math.abs(b.vx); normalizeBall(b); w.emit('wall', { ball: b }); }
+  if (b.y > maxY) { b.y = 2 * maxY - b.y; b.vy = -Math.abs(b.vy); normalizeBall(b); w.emit('wall', { ball: b }); }
+
+  // bricks: closest point on each box; push out of every overlap, then reflect once off the summed normal
+  let nx = 0, ny = 0, hit = false;
+  for (const br of w.bricks) {
+    if (!br.alive) continue;
+    const dx = b.x - br.x, dy = b.y - br.y;
+    if (Math.abs(dx) >= br.hw + R || Math.abs(dy) >= br.hh + R) continue;
+    let ex = dx - clamp(dx, -br.hw, br.hw), ey = dy - clamp(dy, -br.hh, br.hh), push;
+    const d = Math.hypot(ex, ey);
+    if (d >= R) continue;
+    if (d > 1e-9) { ex /= d; ey /= d; push = R - d; }
+    else {                                               // centre inside the box: leave by the shallowest axis
+      const penX = br.hw + R - Math.abs(dx), penY = br.hh + R - Math.abs(dy);
+      if (penX < penY) { ex = dx < 0 ? -1 : 1; ey = 0; push = penX; } else { ex = 0; ey = dy < 0 ? -1 : 1; push = penY; }
+    }
+    b.x += ex * push; b.y += ey * push;
+    nx += ex; ny += ey; hit = true;
+    hitBrick(w, br, b);
+  }
+  if (hit) {
+    const l = Math.hypot(nx, ny);
+    if (l > 1e-9) {
+      nx /= l; ny /= l;
+      const vn = b.vx * nx + b.vy * ny;
+      if (vn < 0) { b.vx -= 2 * vn * nx; b.vy -= 2 * vn * ny; }
+    }
+    normalizeBall(b);
+    // a brick beside a wall can push the ball into it: the walls always win
+    if (b.x < minX) { b.x = minX; b.vx = Math.abs(b.vx); }
+    else if (b.x > maxX) { b.x = maxX; b.vx = -Math.abs(b.vx); }
+    if (b.y > maxY) { b.y = maxY; b.vy = -Math.abs(b.vy); }
+  }
+
+  // paddle: a capsule along x at the paddle's position for this substep (swept between steps)
+  if (b.vy < 0) {
+    const seg = p.hw - p.hh, rel = b.x - px;
+    const ex = rel - clamp(rel, -seg, seg), ey = b.y - p.y, d = Math.hypot(ex, ey);
+    if (d < R + p.hh) {
+      if (b.y >= p.y - p.hh * 0.5) {
+        const offset = clamp(rel / p.hw, -1, 1);
+        const english = clamp(p.vel * ENGLISH, -ENGLISH_MAX * b.speed, ENGLISH_MAX * b.speed);
+        let a = Math.atan2(Math.sin(offset * MAX_BOUNCE) * b.speed + english, Math.cos(offset * MAX_BOUNCE) * b.speed);
+        a = clamp(a, -MAX_ANGLE, MAX_ANGLE);
+        b.vx = Math.sin(a) * b.speed;
+        b.vy = Math.cos(a) * b.speed;
+        normalizeBall(b);
+        b.y = p.y + Math.sqrt(Math.max(0, (R + p.hh) ** 2 - ex * ex)) + 1e-4;
+        w.emit('paddle', { ball: b, offset });
+      } else {                                           // clipped the end below its middle: knocked aside
+        const n = ex !== 0 ? Math.sign(ex) : Math.sign(rel) || 1;
+        b.x = px + n * (seg + Math.sqrt(Math.max(0, (R + p.hh) ** 2 - ey * ey)) + 1e-4);
+        b.vx = n * Math.abs(b.vx);
+      }
+    }
+  }
+
+  if (probe && (b.x < minX - 1e-6 || b.x > maxX + 1e-6 || b.y > maxY + 1e-6)) probe.wallEscapes++;
+  if (b.y < -w.halfH - 1.5) b.lost = true;
+}
+
+function stepWorld(w, dt) {
+  const p = w.paddle;
+  for (const b of w.balls) {
+    if (b.docked) {
+      b.x = clamp(p.x + b.dockOffset, -w.halfW + BALL_RADIUS, w.halfW - BALL_RADIUS);
+      b.y = p.y + p.hh + BALL_RADIUS + 0.01;
+      continue;
+    }
+    // a little headroom for speed-ups mid-step
+    const n = Math.min(500, Math.max(1, Math.ceil((b.speed * 1.1 * dt) / SUBSTEP_REACH)));
+    w.substeps += n;
+    for (let k = 0; k < n && !b.lost; k++) substep(w, b, dt / n, p.prevX + (p.x - p.prevX) * (k + 1) / n);
+  }
+  p.prevX = p.x;
+  for (const b of w.balls) if (b.lost) w.emit('lost', { ball: b });
+  w.balls = w.balls.filter(b => !b.lost);
+}
+
+// Off-screen, deterministic check of the physics at speedMult × normal ball speed. A tunnel is the ball's
+// centre path entering a live brick or the paddle; a wall escape is the ball ending a substep past a wall.
+function runTunnelStressTest(steps = 100000, speedMult = 10) {
+  let seed = 1;
+  const rnd = () => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(seed ^ (seed >>> 15), seed | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const w = makeWorld(), p = w.paddle, dt = 1 / 120;
+  w.probe = { tunnels: 0, wallEscapes: 0 };
+  loadBricks(w, STAGES[0]);
+  let aim = 0, ballsLost = 0, brickHits = 0, paddleHits = 0, maxSubsteps = 0;
+  w.emit = type => {
+    if (type === 'paddle') { paddleHits++; aim = (rnd() * 2 - 1) * 0.9 * p.hw; }
+    if (type === 'brick') brickHits++;
+  };
+  const serve = () => {
+    const b = makeBall(w, BALL_SPEED * speedMult);
+    b.dockOffset = (rnd() * 2 - 1) * 0.8 * p.hw;
+    b.x = clamp(p.x + b.dockOffset, -w.halfW + BALL_RADIUS, w.halfW - BALL_RADIUS);
+    w.balls = [b];
+    launchBall(w, b);
+  };
+  serve();
+  for (let i = 0; i < steps; i++) {
+    const b = w.balls[0];
+    if (b && b.vy < 0 && b.y > p.y + 2) {           // an imperfect player: heads for where the ball will land
+      const t = (b.y - (p.y + p.hh + BALL_RADIUS)) / -b.vy, span = 2 * (w.halfW - BALL_RADIUS);
+      let x = b.x + w.halfW - BALL_RADIUS + b.vx * t;
+      x = ((x % (2 * span)) + 2 * span) % (2 * span);
+      x = (x > span ? 2 * span - x : x) - (w.halfW - BALL_RADIUS);
+      const target = clamp(x - aim, -paddleMaxX(w), paddleMaxX(w));
+      p.x += clamp(target - p.x, -250 * dt, 250 * dt);
+    }
+    p.vel = (p.x - p.prevX) / dt;
+    const before = w.substeps;
+    stepWorld(w, dt);
+    maxSubsteps = Math.max(maxSubsteps, w.substeps - before);
+    if (!w.balls.length) { ballsLost++; serve(); }
+    // a fresh wall of bricks, once the ball is well clear of where they appear
+    if (bricksLeft(w) === 0 && w.balls[0] && w.balls[0].y < BRICK_TOP - STAGES[0].rows.length * (BRICK_H + BRICK_GAP) - 2) loadBricks(w, STAGES[0]);
+  }
+  return { steps, speedMult, tunnels: w.probe.tunnels, wallEscapes: w.probe.wallEscapes, brickHits, paddleHits, ballsLost, maxSubstepsPerStep: maxSubsteps, totalSubsteps: w.substeps };
+}
+
+// ---- the live game ------------------------------------------------------------
+const world = makeWorld();
+const paddle = world.paddle;
+let stageIndex = 0, lives = START_LIVES, combo = 0, dockTimer = 0, keyVel = 0;
+let rawMouse = saved.get('rawMouse', false), inputMode = 'mouse', _rawExiting = false;
+let frameNo = 0, lastPointerLagFrames = 0, _lagPending = false, _lagFrame = 0, _stepSubsteps = 0, substepsPerFrame = 0;
+const _xHistory = [];                                  // {t, x}: recent paddle positions, for its velocity
+
+let paddleMesh, ballMeshes = [], trailMeshes = [], brickMeshes = [], brickColors;
+const TRAIL = 8;
+
+function setPaddleX(x, mode, t = performance.now()) {
+  paddle.x = clamp(x, -paddleMaxX(world), paddleMaxX(world));
+  _xHistory.push({ t, x: paddle.x });
+  if (_xHistory.length > 64) _xHistory.shift();
+  if (mode) inputMode = mode;
+}
+
+// Paddle speed over the last ~35ms of real input; settles to 0 within that once input stops.
+function measurePaddleVel(now = performance.now()) {
+  while (_xHistory.length > 1 && _xHistory[1].t <= now - VEL_WINDOW_MS) _xHistory.shift();
+  if (!_xHistory.length) return 0;
+  return (paddle.x - _xHistory[0].x) / (VEL_WINDOW_MS / 1000);
+}
+
+function markLag() { if (!_lagPending) { _lagPending = true; _lagFrame = frameNo; } }
+
+const canvas = renderer.domElement;
+const travelPerPixel = () => (2 * paddleMaxX(world)) / (canvas.getBoundingClientRect().width * (1 - 2 * POINTER_MARGIN) || 1);
+function pointerToX(clientX) {
+  const r = canvas.getBoundingClientRect(), span = r.width * (1 - 2 * POINTER_MARGIN) || 1;
+  const t = clamp((clientX - r.left - r.width * POINTER_MARGIN) / span, 0, 1);
+  return -paddleMaxX(world) + 2 * paddleMaxX(world) * t;
+}
+const locked = () => document.pointerLockElement === canvas;
+
+addEventListener('pointermove', event => {
+  if (state !== 'playing') return;
+  if (locked()) { setPaddleX(paddle.x + event.movementX * travelPerPixel(), 'raw', event.timeStamp); markLag(); return; }
+  for (const e of event.getCoalescedEvents?.() ?? []) setPaddleX(pointerToX(e.clientX), null, e.timeStamp);
+  setPaddleX(pointerToX(event.clientX), event.pointerType === 'touch' ? 'touch' : 'mouse', event.timeStamp);
+  markLag();
+});
+
+// Two-finger sideways swipe. Natural scrolling (fingers right -> deltaX < 0) moves the paddle with the fingers.
+addEventListener('wheel', event => {
+  if (state !== 'playing' || Math.abs(event.deltaX) <= 0.5) return;
+  event.preventDefault();
+  const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerWidth : 1;
+  setPaddleX(paddle.x - event.deltaX * unit * travelPerPixel(), 'trackpad');
+  markLag();
+}, { passive: false });
+
+for (const type of ['touchstart', 'touchmove']) {
+  canvas.addEventListener(type, event => {
+    if (state !== 'playing' || !event.touches.length) return;
+    event.preventDefault();
+    setPaddleX(pointerToX(event.touches[0].clientX), 'touch');
+    markLag();
+  }, { passive: false });
+}
+
+canvas.addEventListener('pointerdown', event => {
+  if (!rawMouse || state !== 'playing' || locked() || event.pointerType !== 'mouse') return;
+  try {
+    const p = canvas.requestPointerLock({ unadjustedMovement: true });
+    p?.catch?.(() => { try { canvas.requestPointerLock()?.catch?.(() => {}); } catch {} });
+  } catch {}
+});
+
+document.addEventListener('pointerlockchange', () => {
+  if (!locked() && state === 'playing' && !_rawExiting) show('paused');   // Esc while locked lands here
+  _rawExiting = false;
+});
+document.addEventListener('pointerlockerror', () => {});
+
+function setRawMouse(on) {
+  rawMouse = on;
+  saved.set('rawMouse', on);
+  $('raw-toggle').textContent = `Raw Mouse (Pointer Lock): ${on ? 'On' : 'Off'}`;
+  if (!on && locked()) { _rawExiting = true; document.exitPointerLock(); }
+}
+for (const type of ['pointerdown', 'mousedown', 'click']) $('raw-toggle').addEventListener(type, event => {
+  event.stopPropagation();
+  if (type === 'click') setRawMouse(!rawMouse);
+});
+addEventListener('keydown', event => { if (event.code === 'KeyG' && !event.repeat) setRawMouse(!rawMouse); });
+
+// ---- sounds -----------------------------------------------------------------
+function onWorldEvent(type, data) {
+  if (type === 'paddle') {
+    combo = 0;
+    sound(196 + Math.abs(data.offset) * 120, 0.09, 'triangle', 294, 0.2);
+    noise(0.03, 0.06, 1500);
+    hooks.paddleHit(data.ball);
+  } else if (type === 'wall') {
+    sound(1500, 0.025, 'sine', 1300, 0.05);
+  } else if (type === 'brick') {
+    const { brick, destroyed } = data;
+    if (destroyed) {
+      combo++;
+      score += BRICK_TYPES[brick.type].points * multiplier();
+      sound(523 * 2 ** (Math.min(combo, 24) / 12), 0.07, 'square', 784 * 2 ** (Math.min(combo, 24) / 12), 0.08);
+      hooks.brickDestroyed(brick, data.ball);
+    } else if (brick.hits === Infinity) {
+      sound(1760, 0.08, 'sine', 1660, 0.07);
+    } else {
+      noise(0.06, 0.12, 3500);
+      sound(880, 0.05, 'square', 660, 0.05);
+    }
+  } else if (type === 'explode') {
+    noise(0.35, 0.25, 700);
+    shake = Math.max(shake, 0.25);
+  } else if (type === 'lost') {
+    hooks.ballLost(data.ball);
+  }
+}
+world.emit = onWorldEvent;
+const multiplier = () => 1 + Math.min(4, Math.floor(combo / 5));
+
+// ---- build, reset, update, draw ---------------------------------------------------
+function mix(a, b, t) { return new THREE.Color(a).lerp(new THREE.Color(b), t); }
 
 function build() {
-  // The floor is unlit so it matches the page exactly; a shadow catcher on top takes the shadows.
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(ARENA * 2 + 6, 80), new THREE.MeshBasicMaterial({ color: PALETTE.background }));
+  const W = ARENA_HALF_W, H = ARENA_HALF_H;
+  const outer = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshBasicMaterial({ color: PALETTE.background }));
+  outer.rotation.x = -Math.PI / 2;
+  outer.position.y = -0.02;
+  scene.add(outer);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W * 2, H * 2 + 2), new THREE.MeshBasicMaterial({ color: mix(PALETTE.background, PALETTE.muted, 0.28) }));
   floor.rotation.x = -Math.PI / 2;
-  floor.position.z = -25;
+  floor.position.z = -1;
   scene.add(floor);
-  const shadows = new THREE.Mesh(floor.geometry, new THREE.ShadowMaterial({ opacity: 0.25 }));
+  const shadows = new THREE.Mesh(floor.geometry, new THREE.ShadowMaterial({ opacity: 0.3 }));
   shadows.rotation.x = -Math.PI / 2;
-  shadows.position.set(0, 0.005, -25);
+  shadows.position.set(0, 0.005, -1);
   shadows.receiveShadow = true;
   scene.add(shadows);
+  const lineMat = new THREE.LineBasicMaterial({ color: mix(PALETTE.background, PALETTE.muted, 0.6) });
+  const pts = [];
+  for (let x = -W + 2; x < W; x += 2) pts.push(new THREE.Vector3(x, 0.01, -H), new THREE.Vector3(x, 0.01, H + 1));
+  scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), lineMat));
 
-  const grid = new THREE.GridHelper(80, 40, PALETTE.muted, PALETTE.muted);
-  grid.position.set(0, 0.01, -25);
-  scene.add(grid);
+  const wallMat = new THREE.MeshStandardMaterial({ color: mix(PALETTE.muted, PALETTE.foreground, 0.25), roughness: 0.4, metalness: 0.3 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: PALETTE.accent, emissive: PALETTE.accent, emissiveIntensity: 0.5 });
+  const side = new THREE.BoxGeometry(0.5, 0.7, H * 2 + 2.5);
+  for (const s of [-1, 1]) {
+    const wall = new THREE.Mesh(side, wallMat);
+    wall.position.set(s * (W + 0.25), 0.35, -0.25);
+    wall.castShadow = wall.receiveShadow = true;
+    scene.add(wall);
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, H * 2 + 2.5), rimMat);
+    rim.position.set(s * W, 0.72, -0.25);
+    scene.add(rim);
+  }
+  const top = new THREE.Mesh(new THREE.BoxGeometry(W * 2 + 1, 0.7, 0.5), wallMat);
+  top.position.set(0, 0.35, -(H + 0.25));
+  top.castShadow = true;
+  scene.add(top);
 
-  player = new THREE.Mesh(
-    new THREE.BoxGeometry(1.2, 1.2, 1.2),
-    new THREE.MeshStandardMaterial({ color: PALETTE.accent, emissive: PALETTE.accent, emissiveIntensity: 0.3 }),
-  );
-  player.castShadow = true;
-  scene.add(player);
+  const paddleMat = new THREE.MeshStandardMaterial({ color: PALETTE.accent, emissive: PALETTE.accent, emissiveIntensity: 0.45, roughness: 0.3, metalness: 0.2 });
+  paddleMesh = new THREE.Mesh(new THREE.CapsuleGeometry(PADDLE_HALF_H, 2 * (PADDLE_HALF_W - PADDLE_HALF_H), 6, 20), paddleMat);
+  paddleMesh.rotation.z = Math.PI / 2;
+  paddleMesh.castShadow = true;
+  const paddleGroup = new THREE.Group();
+  paddleGroup.add(paddleMesh);
+  paddleMesh.position.y = PADDLE_HALF_H;
+  scene.add(paddleGroup);
+  paddleMesh.userData.group = paddleGroup;
 
-  blockMaterials = [PALETTE.red, PALETTE.yellow, PALETTE.magenta, PALETTE.orange]
-    .map(color => new THREE.MeshStandardMaterial({ color, roughness: 0.5 }));
+  const ballGeo = new THREE.SphereGeometry(BALL_RADIUS, 20, 14);
+  const ballMat = new THREE.MeshStandardMaterial({ color: PALETTE.foreground, emissive: PALETTE.cyan, emissiveIntensity: 0.8, roughness: 0.2 });
+  const trailMats = Array.from({ length: TRAIL }, (_, i) => new THREE.MeshBasicMaterial({ color: PALETTE.cyan, transparent: true, opacity: 0.35 * (1 - i / TRAIL), depthWrite: false }));
+  for (let i = 0; i < MAX_BALLS; i++) {
+    const m = new THREE.Mesh(ballGeo, ballMat);
+    m.castShadow = true;
+    m.visible = false;
+    scene.add(m);
+    ballMeshes.push(m);
+    const trail = trailMats.map((mat, j) => {
+      const t = new THREE.Mesh(ballGeo, mat);
+      t.scale.setScalar(1 - j / TRAIL * 0.6);
+      t.visible = false;
+      scene.add(t);
+      return t;
+    });
+    trailMeshes.push({ meshes: trail, history: [] });
+  }
+
+  const rowColors = [PALETTE.red, PALETTE.orange, PALETTE.yellow, PALETTE.green, PALETTE.cyan, PALETTE.blue, PALETTE.magenta, PALETTE.accent];
+  brickColors = {
+    row: rowColors.map(c => new THREE.Color(c)),
+    armored: mix(PALETTE.foreground, PALETTE.muted, 0.35),
+    gold: mix(PALETTE.yellow, PALETTE.foreground, 0.2),
+    explosive: new THREE.Color(PALETTE.magenta),
+  };
+  const brickGeo = new THREE.BoxGeometry(BRICK_W, 0.5, BRICK_H);
+  for (let i = 0; i < BRICK_COLS * BRICK_ROWS_MAX; i++) {
+    const m = new THREE.Mesh(brickGeo, new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.1 }));
+    m.castShadow = m.receiveShadow = true;
+    m.visible = false;
+    scene.add(m);
+    brickMeshes.push(m);
+  }
+  setRawMouse(rawMouse);
 }
 
 function resized() {
-  fitCamera(ARENA * 2 + 2, 30, { tilt: 0.55, target: [0, 0, -6] });
+  fitCamera(ARENA_HALF_W * 2 + 1.2, ARENA_HALF_H * 2 + 1.6, { tilt: 1.12, target: [0, 0, -0.3], margin: 0.94 });
+}
+
+function loadStage(index) {
+  stageIndex = index;
+  loadBricks(world, STAGES[index]);
+  world.bricks.forEach((br, i) => {
+    const m = brickMeshes[i], mat = m.material;
+    const color = br.type === 'standard' ? brickColors.row[br.row % brickColors.row.length] : brickColors[br.type];
+    mat.color.copy(color);
+    mat.emissive.copy(color);
+    mat.emissiveIntensity = br.type === 'explosive' || br.type === 'gold' ? 0.35 : 0.12;
+    mat.metalness = br.type === 'armored' || br.type === 'gold' ? 0.6 : 0.1;
+    m.position.set(br.x, 0.25, -br.y);
+    br.mesh = m;
+  });
+  for (let i = world.bricks.length; i < brickMeshes.length; i++) brickMeshes[i].visible = false;
+  serveBall();
+  hooks.stageStart(index);
+}
+
+function serveBall() {
+  world.balls = [makeBall(world)];
+  dockTimer = 0;
+  combo = 0;
+}
+
+function launchDocked() {
+  for (const b of world.balls) if (b.docked) launchBall(world, b);
 }
 
 function reset() {
-  for (const block of blocks) scene.remove(block);   // meshes go; shared geometry and materials stay
-  blocks = [];
-  player.position.set(0, 0.6, 5);
-  player.rotation.set(0, 0, 0);
-  spawnTimer = 0;
-  speed = 10;
   score = 0;
+  lives = START_LIVES;
+  keyVel = 0;
+  setPaddleX(0, null);
+  paddle.prevX = paddle.x;
+  paddle.vel = 0;
+  _xHistory.length = 0;
+  for (const t of trailMeshes) t.history.length = 0;
+  loadStage(0);
 }
 
 function update(dt) {
   const move = (isHeld('right') ? 1 : 0) - (isHeld('left') ? 1 : 0);
-  player.position.x = THREE.MathUtils.clamp(player.position.x + move * 12 * dt, -ARENA, ARENA);
-  player.rotation.z = THREE.MathUtils.damp(player.rotation.z, -move * 0.35, 12, dt);
+  keyVel = THREE.MathUtils.damp(keyVel, move * KEY_SPEED, 18, dt);
+  if (move !== 0 || Math.abs(keyVel) > 0.05) {
+    setPaddleX(paddle.x + keyVel * dt, move !== 0 ? 'keys' : null);
+    if (move === 0 && Math.abs(keyVel) < 0.3) keyVel = 0;
+  }
+  paddle.vel = measurePaddleVel();
 
-  speed += dt * 0.5;
-  score += dt * 10;
-
-  spawnTimer -= dt;
-  if (spawnTimer <= 0) {
-    spawnTimer = Math.max(0.2, 0.8 - speed * 0.015);
-    const block = new THREE.Mesh(blockGeometry, blockMaterials[Math.floor(random() * blockMaterials.length)]);
-    block.position.set((random() * 2 - 1) * ARENA, 0.7, -40);
-    block.castShadow = true;
-    scene.add(block);
-    blocks.push(block);
+  if (world.balls.some(b => b.docked)) {
+    dockTimer += dt;
+    if (wasPressed('action') || wasClicked(0) || dockTimer > AUTO_LAUNCH) { launchDocked(); sound(330, 0.08, 'square', 660, 0.1); }
   }
 
-  for (const block of blocks) {
-    block.position.z += speed * dt;
-    if (Math.abs(block.position.x - player.position.x) < 1.3 && Math.abs(block.position.z - player.position.z) < 1.3) {
-      shake = 0.5;
-      noise(0.5, 0.3, 600);
-      return endRound(false, { detail: `You lasted ${Math.floor(score / 10)} seconds` });
-    }
-    if (!block.userData.passed && block.position.z > player.position.z + 1.3) {
-      block.userData.passed = true;
-      sound(880, 0.04, 'triangle', 1200, 0.04);
-    }
-  }
+  const before = world.substeps;
+  stepWorld(world, dt);
+  _stepSubsteps += world.substeps - before;
 
-  for (const block of blocks) if (block.position.z > 12) scene.remove(block);
-  blocks = blocks.filter(block => block.position.z <= 12);
+  if (!world.balls.length) {
+    lives--;
+    shake = 0.5;
+    sound(392, 0.5, 'sawtooth', 70, 0.14);
+    noise(0.4, 0.15, 500);
+    if (lives <= 0) return endRound(false, { detail: `Score ${formatScore(score)} · ${STAGES[stageIndex].name}` });
+    serveBall();
+  }
+  if (bricksLeft(world) === 0) {
+    sound(523, 0.18, 'triangle', 523, 0.15); sound(659, 0.24, 'triangle', 659, 0.12); sound(784, 0.4, 'triangle', 1047, 0.12);
+    score += lives * 500;
+    if (stageIndex + 1 < STAGES.length) loadStage(stageIndex + 1);
+    else endRound(true, { title: 'ARENA CLEAR', detail: `Score ${formatScore(score)} with ${lives} ${lives === 1 ? 'ball' : 'balls'} to spare` });
+  }
 }
 
+let _cursor = null;
 function draw(dt) {
-  if (state !== 'paused') for (const block of blocks) block.rotation.x += dt * 2;   // looks only: keeps tumbling after a loss
+  frameNo++;
+  substepsPerFrame = _stepSubsteps;
+  _stepSubsteps = 0;
+
+  // the paddle is drawn exactly where the input put it; only the bank eases
+  const g = paddleMesh.userData.group;
+  g.position.set(paddle.x, 0, -paddle.y);
+  g.scale.x = paddle.hw / PADDLE_HALF_W;
+  if (state === 'playing') g.rotation.z = THREE.MathUtils.damp(g.rotation.z, clamp(-measurePaddleVel() * 0.004, -0.25, 0.25), 14, dt);
+  if (_lagPending) { lastPointerLagFrames = frameNo - _lagFrame - 1; _lagPending = false; }
+
+  ballMeshes.forEach((m, i) => {
+    const b = world.balls[i], trail = trailMeshes[i];
+    m.visible = !!b;
+    if (!b) { trail.meshes.forEach(t => (t.visible = false)); trail.history.length = 0; return; }
+    m.position.set(b.x, BALL_RADIUS, -b.y);
+    if (state === 'playing') { trail.history.unshift([b.x, b.y]); trail.history.length = Math.min(trail.history.length, TRAIL); }
+    trail.meshes.forEach((t, j) => {
+      const h = trail.history[j + 1];
+      t.visible = !!h && !b.docked;
+      if (h) t.position.set(h[0], BALL_RADIUS, -h[1]);
+    });
+  });
+
+  for (const br of world.bricks) {
+    const m = br.mesh;
+    m.visible = br.alive;
+    if (!br.alive) continue;
+    br.flash = Math.max(0, br.flash - dt * 4);
+    const dent = br.type === 'armored' && br.hits < BRICK_TYPES.armored.hits ? 0.75 : 1;
+    m.scale.set(1 + br.flash * 0.08, dent * (1 + br.flash * 0.3), 1 + br.flash * 0.08);
+  }
+
+  if (state !== 'playing' && locked()) { _rawExiting = true; document.exitPointerLock(); }
+  const cursor = state === 'playing' ? 'none' : '';
+  if (cursor !== _cursor) { _cursor = cursor; document.body.style.cursor = cursor; canvas.style.cursor = cursor; }
+
+  $('stage').textContent = stageIndex + 1;
+  $('lives').textContent = Math.max(0, lives);
+  $('mode').textContent = `${(rawMouse && locked() ? 'raw' : inputMode).toUpperCase()} ×${multiplier()}`;
 }
+
+// Read-only handle for tests and later work.
+window.__ARCHANOID__ = Object.freeze({
+  get screen() { return state; },
+  get score() { return score; },
+  get lives() { return lives; },
+  get stage() { return stageIndex + 1; },
+  get paddleX() { return paddle.x; },
+  get paddleVelX() { return paddle.vel; },
+  get renderedPaddleX() { return paddleMesh.userData.group.position.x; },
+  get paddleHalfW() { return paddle.hw; },
+  get arenaHalfW() { return ARENA_HALF_W; },
+  get arenaHalfH() { return ARENA_HALF_H; },
+  get balls() { return world.balls.map(({ x, y, vx, vy, docked, speed }) => ({ x, y, vx, vy, docked, speed })); },
+  get bricksRemaining() { return bricksLeft(world); },
+  get rawMouse() { return rawMouse; },
+  get inputMode() { return inputMode; },
+  get lastPointerLagFrames() { return lastPointerLagFrames; },
+  get substepsPerFrame() { return substepsPerFrame; },
+  pointerToPaddleX: clientX => pointerToX(clientX),
+  runTunnelStressTest,
+});
 
 // =============================================================================
 // THE FRAME, PART TWO: screens, rounds and the loop. Keep it.
