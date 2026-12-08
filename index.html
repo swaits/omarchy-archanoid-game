@@ -24,10 +24,6 @@
   #help table td { padding: 5px 8px; vertical-align: top; line-height: 1.4; color: #f1f5f9; font-family: ui-sans-serif, system-ui, sans-serif; }
   #help table td:first-child { white-space: nowrap; width: 37%; color: #7dcfff; font-family: ui-monospace, Menlo, monospace; font-weight: 700; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; }
   #help table td:last-child { color: #f1f5f9; font-weight: 500; }
-  .new-run { margin: 8px 0 2px; padding: 8px 18px; font: inherit; font-size: 13px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #ffffff; background: rgba(255, 107, 74, 0.14); border: 1px solid #ff6b4a; border-radius: 999px; cursor: pointer; box-shadow: 0 0 14px rgba(255, 107, 74, 0.18); }
-  .new-run:hover { background: rgba(255, 107, 74, 0.24); }
-  #continue { color: #f1f5f9; font-weight: 700; font-size: 13px; letter-spacing: 0.02em; background: rgba(125, 207, 255, 0.10); border: 1px solid rgba(125, 207, 255, 0.4); border-radius: 999px; padding: 7px 16px; margin: 10px auto 4px; display: inline-block; text-transform: none; font-family: ui-monospace, Menlo, monospace; }
-  #continue:empty { display: none; }
   /* ---- flanking wings: status + power-up stack left of the arena, live button key right of it, at paddle eye level ---- */
   .wing { position: fixed; top: 0; width: 236px; display: flex; flex-direction: column; gap: 10px; pointer-events: none; visibility: hidden; }
   .wing.placed { visibility: visible; }
@@ -229,8 +225,6 @@
   <p class="move-note">Move paddle with Mouse or Trackpad · Grab glowing 3D pickups · Dodge dark spiked hazards · Gold stars = 2× Frenzy</p>
   <div class="cta">CLICK OR PRESS SPACE TO PLAY</div>
   <p class="footer-hint"><span class="key">H</span> · Controls &nbsp;·&nbsp; <span class="key">Esc</span> · Game Vibes</p>
-  <p id="continue" class="key"></p>
-  <button id="new-run-title" class="new-run" type="button" hidden>New Run</button>
 </div></div>
 
 <div id="paused" class="screen"><div>
@@ -238,7 +232,6 @@
   <p>Press <span class="key">Esc</span> to resume</p>
   <button id="raw-toggle" type="button">Mouse Lock (keeps cursor in game): On</button>
   <p class="dim">or press <span class="key">G</span></p>
-  <button class="new-run" type="button">New Run</button>
   <p class="leave">Press <span class="key">Q</span> to go back to Game Vibes</p>
 </div></div>
 
@@ -283,11 +276,8 @@ const BEST_IS = 'higher';                 // 'lower' for times and move counts: 
 const formatScore = value => Math.floor(value).toLocaleString();
 const KEY_REPEAT = false;                 // true: a held move key repeats, for cursors on boards and cards
 
-// Saved data can hold anything (an older shape, a hand edit, a half-written value). Every restored
-// field goes through one of these, so no junk can reach physics or the HUD as NaN/Infinity/undefined.
-const savedInt = (v, min, max, dflt = min) => (Number.isInteger(v) ? Math.min(max, Math.max(min, v)) : dflt);
+// Saved high score can hold junk; sanitize it before it reaches the HUD.
 const savedCount = (v, dflt = 0) => (Number.isFinite(v) && v >= 0 ? Math.min(Math.floor(v), Number.MAX_SAFE_INTEGER) : dflt);
-const savedKey = (table, v) => (typeof v === 'string' && Object.prototype.hasOwnProperty.call(table, v) ? v : null);
 
 // =============================================================================
 // THE FRAME, PART ONE: what the game builds on. Keep it; change only ACTIONS, the camera,
@@ -312,6 +302,7 @@ const saved = {
 
 // Seeded randomness, so #seed=1 plays the same round on every run.
 const FIXED_SEED = launchParam('seed') !== null;
+if (!FIXED_SEED) saved.remove('state');                 // classic arcade mode: never keep legacy run-continue state
 let _seed = Number(launchParam('seed') ?? Date.now()) >>> 0;
 function random() {
   _seed = (_seed + 0x6d2b79f5) >>> 0;
@@ -472,8 +463,8 @@ const MAX_ANGLE = 74 * Math.PI / 180;                   // after English, never 
 const ENGLISH = 0.12, ENGLISH_MAX = 0.3, MIN_VY = 0.25;  // spin per unit of paddle speed; caps as share of ball speed
 const SUBSTEP_REACH = BALL_RADIUS * 0.35;               // the ball never moves further than this per substep
 const POINTER_MARGIN = 0.09;                            // middle 82% of the canvas spans the whole paddle travel
-const KEY_SPEED = 20, VEL_WINDOW_MS = 35, AUTO_LAUNCH = 3, START_LIVES = 3, MAX_BALLS = 10;
-const BRICK_W = 1.4, BRICK_H = 0.5, BRICK_GAP = 0.12, BRICK_TOP = ARENA_HALF_H - 2.2, BRICK_COLS = 10, BRICK_POOL = 100;
+const KEY_SPEED = 20, VEL_WINDOW_MS = 35, AUTO_LAUNCH = 3, START_LIVES = 3, MAX_BALLS = 3;
+const BRICK_W = 1.4, BRICK_H = 0.5, BRICK_GAP = 0.12, BRICK_TOP = ARENA_HALF_H - 2.2, BRICK_COLS = 10, BRICK_POOL = 120;
 const BARRIER_Y = PADDLE_Y - 1.05;
 const EXPAND = [1, 1.38, 1.72, 2.05];                   // paddle width per Expand tier
 const SLOW = [1, 0.52, 0.52, 0.52];                      // ball time scale per Chrono stack
@@ -481,17 +472,17 @@ const LASER_SPEED = 26;
 
 // Brick kinds. hits: Infinity never breaks and doesn't count toward a clear. drop: capsule chance.
 const BRICK_TYPES = {
-  standard: { hits: 1, points: 50, drop: 0.10 },
-  armored: { hits: 2, points: 120, drop: 0.12 },
-  heavy: { hits: 3, points: 180, drop: 0.12 },
+  standard: { hits: 1, points: 50, drop: 0.08 },
+  armored: { hits: 2, points: 120, drop: 0.09 },
+  heavy: { hits: 3, points: 180, drop: 0.10 },
   gold: { hits: Infinity, points: 0, drop: 0 },
-  explosive: { hits: 1, points: 80, drop: 0.12, explode: true },
-  generator: { hits: 2, points: 250, drop: 0.12 },
-  regen: { hits: 3, points: 220, drop: 0.12, regen: true },
-  prism: { hits: 1, points: 120, drop: 0.12, prism: true },   // bursts 3 piercing sparks: left, right and up
-  phase: { hits: 1, points: 100, drop: 0.12 },                // solid, then a ghost the ball passes through
+  explosive: { hits: 1, points: 80, drop: 0.10, explode: true },
+  generator: { hits: 2, points: 250, drop: 0.10 },
+  regen: { hits: 3, points: 220, drop: 0.10, regen: true },
+  prism: { hits: 1, points: 120, drop: 0.10, prism: true },   // bursts 3 piercing sparks: left, right and up
+  phase: { hits: 1, points: 100, drop: 0.10 },                // solid, then a ghost the ball passes through
   gate: { hits: Infinity, points: 0, drop: 0 },               // a laser bar that opens and closes on a beat
-  plate: { hits: 2, points: 150, drop: 0.12 },
+  plate: { hits: 3, points: 150, drop: 0.10 },
   boss: { hits: 36, points: 5000, drop: 0 },
 };
 const BRICK_LEGEND = { s: 'standard', a: 'armored', A: 'heavy', g: 'gold', x: 'explosive', c: 'generator', r: 'regen', p: 'prism', h: 'phase' };
@@ -502,170 +493,181 @@ const PULSE = 3.5;                                      // phase tiles and laser
 // Gold never encloses a breakable brick: every brick is reachable from the open floor.
 const STAGES = [
   { name: 'LAUNCH BAY', hint: 'Where the ball sits on the paddle aims it · explosive bricks chain', rows: [
-    'ssssssssss',
+    'aaassssaaa',
     'ssssssssss',
     'sssxssxsss',
     'ssssssssss',
     'xsssssssx.',
-    'ss.ssss.ss',
+    'sa.ssss.as',
   ] },
   { name: 'ARMORED BASTION', hint: 'Armor takes 2–3 hits · gold deflectors never break', rows: [
-    'aaaAaaAaaa',
+    'aaAAaaAAaa',
     '..ssxxss..',
     'g.ssssss.g',
     '..ss..ss..',
     'aass..ssaa',
-    'ss......ss',
+    'as......sa',
   ] },
   { name: 'SHIFTING RAILS', hint: 'Brick rows patrol on rails · time your shots', rails: [{ row: 2, speed: 0.8 }, { row: 4, speed: 1.05, phase: 2 }, { row: 6, speed: 0.6, phase: 4 }], rows: [
-    'ssssssssss',
-    'aaaaaaaaaa',
-    '...ssss...',
+    'aaaassaaaa',
+    'aaaa..aaaa',
+    '...assa...',
     '..........',
     '....xsss..',
     '..........',
-    '.aaaa.....',
+    '..aaaa....',
   ] },
   { name: 'SHIELD CONDUITS', hint: 'Generators shield their neighbours · break one and everything it shielded overloads', rows: [
-    'ssssssssss',
     'aaaaaaaaaa',
-    'ssssssssss',
+    'aaaaaaaaaa',
+    'aaassssaaa',
     '.c..c..c..',
     '..........',
-    'ss......ss',
+    'aa..ss..aa',
   ] },
-  { name: 'TWIN PORTALS', hint: 'Cyan warps to cyan · magenta warps to magenta', portals: [[-5.4, -2.0, 5.4, 2.4], [5.4, -2.0, -5.4, 2.4]], rows: [
-    'ssssssssss',
-    'sxxssssxxs',
-    'sxxssssxxs',
+  { name: 'TWIN PORTALS', hint: 'Cyan warps to cyan · magenta warps to magenta', hp: { a: 2, A: 3 }, portals: [[-5.4, -2.0, 5.4, 2.4], [5.4, -2.0, -5.4, 2.4]], rows: [
+    'AAaaAAaaAA',
+    'sxssssssxs',
+    'aaAaaaaAaa',
     'ssssssssss',
     'aa.aaaa.aa',
+    'aa.aass.aa',
   ] },
-  { name: 'REGEN VAULT', hint: 'Damaged vault bricks repair after 6 seconds · finish them', rows: [
-    'aaaaaaaaaa',
-    'srrssssrrs',
-    'srrsxxsrrs',
-    'ssssrrssss',
-    'g.ssrrss.g',
-    'ss......ss',
-  ] },
-  { name: 'PINBALL BUMPERS', hint: 'Repulsor bumpers build your combo · line up trick shots', bumpers: [[-4, -1.6], [0, -0.2], [4, -1.6]], rows: [
+  { name: 'REGEN VAULT', hint: 'Damaged vault bricks repair after 8 seconds · finish them', rows: [
     'ssssssssss',
+    'srssssssrs',
+    'ssssxxssss',
+    'ssssssssss',
+    'g.sssrss.g',
+  ] },
+  { name: 'PINBALL BUMPERS', hint: 'Repulsor bumpers build your combo · line up trick shots', hp: { a: 2, A: 3 }, bumpers: [[-4, -1.6], [0, -0.2], [4, -1.6]], rows: [
+    'aaAaaaaAaa',
     'axsaaaasxa',
-    'ssssssssss',
+    'aaaassaaaa',
     '..........',
-    '..ssssss..',
+    'aa.aaaa.aa',
   ] },
-  { name: 'PRISM SPLITTER', hint: 'Prism bricks fire sparks left, right and up through their neighbours', rows: [
-    'aaaaaaaaaa',
+  { name: 'PRISM SPLITTER', hint: 'Prism bricks fire sparks left, right and up through their neighbours', hp: { a: 3, A: 4 }, rows: [
+    'aAAaaaaAAa',
     'sspsssspss',
-    'ssssssssss',
+    'aaaaaaaaaa',
     'spssppssps',
-    'ssssssssss',
+    'aaAaaaaAaa',
+    'sa.a..a.as',
     '..s.pp.s..',
   ] },
-  { name: 'RAIL PORTALS', hint: 'Moving rails · matched portals open a lane to the top', rails: [{ row: 2, speed: 0.8 }, { row: 4, speed: 1.0, phase: 2 }], portals: [[-6.2, -4.5, 6.2, 2.2], [6.2, -4.5, -6.2, 2.2]], rows: [
-    'ssssssssss',
+  { name: 'RAIL PORTALS', hint: 'Moving rails · matched portals open a lane to the top', hp: { a: 2, A: 4 }, rails: [{ row: 2, speed: 0.8 }, { row: 4, speed: 1.0, phase: 2 }], portals: [[-6.2, -4.5, 6.2, 2.2], [6.2, -4.5, -6.2, 2.2]], rows: [
     'aaaaaaaaaa',
-    '..ssxss...',
-    '..........',
-    '...aaaa...',
-    '..........',
-    'ss......ss',
-  ] },
-  { name: 'MID-BOSS: SENTINEL', hint: 'Break the four plates · strike the twin core · dodge the slow orbs', boss: { hp: 20, plates: 4, fire: 4.4, orb: 3.0 }, rows: [
+    'aaAaaaaAaa',
+    '..asxsa...',
     'ssssssssss',
+    '...aAAa...',
+    '..........',
+    'ss.aaaa.ss',
+  ] },
+  { name: 'MID-BOSS: SENTINEL', hint: 'Break the four orbiting plates to drop the core shield · dodge the orbs', boss: { hp: 46, plates: 4, plateHp: 2, fire: 4.4, orb: 3.0 }, rows: [
+    'aaaassaaaa',
     'a........a',
   ] },
-  { name: 'PULSE GATES', hint: 'Laser gates stand open most of the beat · bank shots off them when they close', gates: [[-4.1, 4.3, 3.1, 0], [4.1, 4.3, 3.1, 1]], rows: [
-    'ssssssssss',
+  { name: 'PULSE GATES', hint: 'Laser gates stand open most of the beat · bank shots off them when they close', hp: { a: 2, A: 4 }, gates: [[-4.1, 4.3, 3.1, 0], [4.1, 4.3, 3.1, 1]], rows: [
+    'aAAaaaaAAa',
     'sxssssssxs',
     'aaaaaaaaaa',
-    'ssssssssss',
-    'ss.ss.ss.s',
+    'aaassssaaa',
+    'aaassssaaa',
+    'aa.ss.aa.s',
   ] },
-  { name: 'CHAIN REACTOR', hint: 'Explosive pockets tear through the armor around them', rows: [
-    'aaaaaaaaaa',
-    'axxaaaaxxa',
-    'aaaaxxaaaa',
-    'ss.axxa.ss',
+  { name: 'CHAIN REACTOR', hint: 'Explosive pockets tear through the armor around them', hp: { a: 3, A: 4 }, rows: [
+    'AAaaAAaaAA',
+    'axaaaaaaxa',
+    'aaaaAAaaaa',
+    'ss.aaaa.ss',
     'aaaa..aaaa',
-    '.x......x.',
+    'ss.x..x.ss',
   ] },
-  { name: 'BUMPER WARP', hint: 'Bank off the bumpers into the matching portal', bumpers: [[-3, -0.6], [3, -0.6]], portals: [[-5.8, -2.8, 5.8, 2.2], [5.8, -2.8, -5.8, 2.2]], rows: [
-    'ssssssssss',
+  { name: 'BUMPER WARP', hint: 'Bank off the bumpers into the matching portal', hp: { a: 2, A: 4 }, bumpers: [[-3, -0.6], [3, -0.6]], portals: [[-5.8, -2.8, 5.8, 2.2], [5.8, -2.8, -5.8, 2.2]], rows: [
+    'AAaaAAaaAA',
     'sasxssxsas',
-    'ssssssssss',
+    'aaAaaaaAaa',
+    'aaAaaaaAaa',
     'aa..ss..aa',
-    '....ss....',
+    'sa..ss..as',
   ] },
-  { name: 'PHASE TILES', hint: 'Phase tiles are solid most of the beat · break one at its bright peak for a bonus', rows: [
+  { name: 'PHASE TILES', hint: 'Phase tiles are solid most of the beat · break one at its bright peak for a bonus', hp: { a: 2, A: 4 }, rows: [
+    'AAaaAAaaAA',
     'hhhhhhhhhh',
-    'ssssssssss',
+    'aaAaaaaAaa',
     'hshshshshs',
-    'ssssssssss',
+    'aaAaaaaAaa',
     'h.hh..hh.h',
   ] },
-  { name: 'CONDUIT CITADEL', hint: 'Two generators shield the keep · rails guard the flanks', rails: [{ row: 5, speed: 0.9 }, { row: 7, speed: 0.9, phase: 3 }], rows: [
+  { name: 'CONDUIT CITADEL', hint: 'Two generators shield the keep · rails guard the flanks', hp: { a: 3, A: 4, c: 2 }, rails: [{ row: 5, speed: 0.9 }, { row: 7, speed: 0.9, phase: 3 }], rows: [
+    'aaAaaaaAaa',
     'aaaaaaaaaa',
     'ssssssssss',
-    'ssssssssss',
-    '..sc..cs..',
+    '..ac..ca..',
     '..........',
-    '.ssss.....',
+    '.aAAa.....',
     '..........',
-    '.....ssss.',
+    '.....aAAa.',
   ] },
-  { name: 'GRAVITY VORTEX', hint: 'The gravity well bends every shot that passes it', well: [0, 1.6], rows: [
-    'ssssssssss',
-    'saassssaas',
+  { name: 'GRAVITY VORTEX', hint: 'The gravity well bends every shot that passes it', hp: { a: 3, A: 4 }, well: [0, 1.6], rows: [
+    'AAaaAAaaAA',
+    'saAAssAAas',
     'ssxssssxss',
-    'ssssssssss',
-    'aa......aa',
-  ] },
-  { name: 'REGEN PORTALS', hint: 'The vault repairs itself · use the matched warps as shortcuts', portals: [[-6, -3, 6, 2.6], [6, -3, -6, 2.6]], rows: [
-    'rrssssssrr',
-    'ssrrssrrss',
-    'sxssrrssxs',
-    'ssssssssss',
-    'aa.rssr.aa',
-  ] },
-  { name: 'ORBITAL RING', hint: 'An armored ring orbits an explosive core · snipe the core to blow the whole ring', orbit: { cx: 0, cy: 5, rx: 3.4, ry: 1.7, n: 10, type: 'armored', speed: 0.5 }, rows: [
-    'ssssssssss',
-    'ss......ss',
-    's........s',
-  ] },
-  { name: 'GRAND GAUNTLET', hint: 'Everything at once: rails, portals, bumpers, prisms and generators', rails: [{ row: 5, speed: 0.8 }], portals: [[-6.2, -4, 6.2, 1.8]], bumpers: [[-2.6, -1], [2.6, -1]], rows: [
     'aaaaaaaaaa',
-    'spssppssps',
-    'ssssssssss',
-    'sx.c..c.xs',
-    '..........',
-    '..rssssr..',
+    'aassssssaa',
+    'AA......AA',
   ] },
-  { name: 'FINAL BOSS: ARCH MONOLITH', hint: 'Six plates · a faster pulse at half health · dodge the orbs', boss: { hp: 36, plates: 6, fire: 3.4, orb: 3.6 }, rows: [
-    'ssssssssss',
-    'a.s....s.a',
+  { name: 'REGEN PORTALS', hint: 'The vault repairs itself · use the matched warps as shortcuts', hp: { a: 3, A: 4, r: 3 }, portals: [[-6, -3, 6, 2.6], [6, -3, -6, 2.6]], rows: [
+    'rrAaaaaArr',
+    'sarrssrras',
+    'sxssrrssxs',
+    'aaaaaaaaaa',
+    'aa.rssr.aa',
+    'aa.saas.aa',
+  ] },
+  { name: 'ORBITAL RING', hint: 'An armored ring orbits an explosive core · snipe the core to blow the whole ring', hp: { a: 4, A: 5 }, orbit: { cx: 0, cy: 4.2, rx: 3.4, ry: 1.6, n: 10, type: 'armored', speed: 0.5, coreHp: 2, ringHp: 2 }, rows: [
+    'AAAAaaAAAA',
+    'AAAAaaAAAA',
+    'AAa....aAA',
+    'A........A',
+    'A........A',
+    'A........A',
+    'A........A',
+  ] },
+  { name: 'GRAND GAUNTLET', hint: 'Everything at once: rails, portals, bumpers, prisms and generators', hp: { a: 3, A: 5, r: 3, c: 2 }, rails: [{ row: 5, speed: 0.8 }], portals: [[-6.2, -4, 6.2, 1.8]], bumpers: [[-2.6, -1], [2.6, -1]], rows: [
+    'AAAAaaAAAA',
+    'spssppssps',
+    'AAAAaaAAAA',
+    'sx.c..c.xs',
+    'AA......AA',
+    '...assa...',
+    'AA......AA',
+  ] },
+  { name: 'FINAL BOSS: ARCH MONOLITH', hint: 'Six shielding plates · Phase 2 restores shields and speeds the pulse · dodge the orbs', hp: { a: 3, A: 4 }, boss: { hp: 72, plates: 6, plateHp: 2, fire: 3.4, orb: 3.6 }, rows: [
+    'aaAaaaaAaa',
+    'a.a....a.a',
   ] },
 ];
 
 // Pickups. Weapons (L H K) fill Left Click, ball superpowers (N W B) Right Click, arena superpowers (Z S A)
 // Middle Click; E M C + act at once. D G V F are the danger and risk pills, about 27% of drops.
 const PW_TYPES = ['E', 'L', 'H', 'K', 'M', 'N', 'W', 'B', 'Z', 'S', 'A', 'C', '+', 'D', 'G', 'V', 'F'];
-const PW_WEIGHT = { E: 9, L: 7, H: 6, K: 6, M: 9, N: 6, W: 6, B: 6, Z: 6, S: 5, A: 6, C: 5, '+': 2, D: 8, G: 7, V: 7, F: 7 };
+const PW_WEIGHT = { E: 8, L: 7, H: 6, K: 6, M: 6, N: 6, W: 6, B: 6, Z: 6, S: 5, A: 6, C: 5, '+': 2, D: 8, G: 7, V: 7, F: 7 };
 const PW_NAME = { E: 'EXPAND', L: 'TWIN LASER', H: 'HOMING MISSILES', K: 'SCATTER CANNON', M: 'MULTI-BALL', N: 'NOVA DETONATE', W: 'METEOR SAWBLADE', B: 'GRAVITY SLAM', Z: 'LIGHTNING STORM', S: 'CHRONO FREEZE', A: 'SHIELD BARRIER', C: 'CATCH', '+': 'EXTRA LIFE', D: 'SHRINK', G: 'EMP GLITCH', V: 'GRAVITY SINK', F: 'FRENZY 2×' };
-const WEAPON_CD = { L: [0, 0.34, 0.3, 0.2], H: [0, 1.5, 1.4, 1.3], K: [0, 0.8, 0.7, 0.6] };   // seconds between shots, per tier
-const RIGHT_CD = { N: 3.5, W: 7, B: 3.5 }, MID_CD = { Z: 5, S: 7, A: 6 };
-const METEOR_TIME = 5.5, CHRONO_TIME = 5, SINK_TIME = 7;
+const WEAPON_CD = { L: [0, 1.45, 1.25, 1.05], H: [0, 1.40, 1.90, 2.30], K: [0, 2.9, 2.5, 2.1] };   // seconds between shots, per tier
+const RIGHT_CD = { N: 12, W: 15, B: 10 }, MID_CD = { Z: 13, S: 15, A: 13 };
+const METEOR_TIME = 2.2, CHRONO_TIME = 4.5, SINK_TIME = 7;
 const SYNERGY = ['ARC CANNON', 'INFERNO BARRAGE', 'CLUSTER NOVA', 'HOMING SHARDS', 'FORTRESS SURGE'];
 const HAZARDS = new Set(['D', 'G', 'V', 'F']);
-const PITY = 16;                                        // after this many kills without a drop, the next one drops
-const MAX_CAPSULES = 3, CAPSULE_FALL = 3.8, DROP_CD = 1.5;  // at most 3 falling, 1.5s between drops; they fall straight down, never toward the paddle
+const PITY = 18;                                        // after this many kills without a drop, the next one drops
+const MAX_CAPSULES = 2, CAPSULE_FALL = 3.8, DROP_CD = 4.0;  // at most 2 falling, 4.0s between drops; they fall straight down, never toward the paddle
 const SHRINK = 0.68, SHRINK_TIME = 10, FRENZY_TIME = 14, FRENZY_KICK = 1.18, FRENZY_SPEED_MAX = 17.2;
 const COMBO_WINDOW = 3.2;                               // seconds a streak survives without a brick hit
 const comboTier = n => n >= 24 ? 8 : n >= 16 ? 6 : n >= 10 ? 4 : n >= 6 ? 3 : n >= 3 ? 2 : 1;
-const FINISH_LOCK = 7.5, FINISH_OVERDRIVE = 13, FINISH_HARD = 30;   // endgame: lock-on, then auto missiles
-const DRY_LOCK = 20, DRY_OVERDRIVE = 30;                // at any brick count: this long without a single brick breaking does the same
+const FINISH_LOCK = 8.5, FINISH_OVERDRIVE = 15, FINISH_HARD = 32;   // endgame: lock-on, then auto missiles
+const DRY_LOCK = 22, DRY_OVERDRIVE = 34;                // at any brick count: this long without a single brick breaking does the same
 
 // Kept for later work: the game calls these.
 const hooks = {
@@ -699,16 +701,23 @@ function makeBrick(type, x, y, hw, hh, row = -1, col = -1) {
   return { type, row, col, alive: true, hits, maxHits: hits, flash: 0, x, y, baseX: x, hw, hh, rail: null, orbit: null, shield: null, regenT: 0, mesh: null, _zap: 0, ghost: false, pulse: null, brittle: false };
 }
 
+function syncBossShield(w) {
+  if (!w.boss || !w.boss.alive) return;
+  w.boss.shield = w.bricks.find(p => p.alive && p.type === 'plate') ?? null;
+}
+
 function loadBricks(w, stage) {
   w.bricks = []; w.portals = []; w.bumpers = []; w.boss = null; w.time = 0;
   w.well = stage.well ? { x: stage.well[0], y: stage.well[1], k: 26 } : null;
   for (const l of w.lasers) l.alive = false;
   for (const o of w.orbs) o.alive = false;
   const grid = new Map();
+  const hpMap = stage.hp ?? null;
   stage.rows.forEach((row, r) => [...row].forEach((ch, c) => {
     const type = BRICK_LEGEND[ch];
     if (!type) return;
     const br = makeBrick(type, (c - (BRICK_COLS - 1) / 2) * (BRICK_W + BRICK_GAP), BRICK_TOP - r * (BRICK_H + BRICK_GAP), BRICK_W / 2, BRICK_H / 2, r, c);
+    if (hpMap && hpMap[ch] > 0) br.hits = br.maxHits = hpMap[ch];
     if (type === 'phase') br.pulse = { off: (r + c) % 2 };
     w.bricks.push(br);
     grid.set(r * BRICK_COLS + c, br);
@@ -733,9 +742,10 @@ function loadBricks(w, stage) {
   (stage.portals ?? []).forEach(([ax, ay, bx, by], pair) => w.portals.push({ ax, ay, bx, by, r: 0.55, flash: 0, pair }));
   for (const [x, y] of stage.bumpers ?? []) w.bumpers.push({ x, y, r: 0.62, flash: 0 });
   for (const [x, y, hw, off] of stage.gates ?? []) { const g = makeBrick('gate', x, y, hw, 0.1); g.pulse = { off }; w.bricks.push(g); }
-  const ring = (cx, cy, rx, ry, n, type, speed, boss = null) => {
+  const ring = (cx, cy, rx, ry, n, type, speed, boss = null, hpOverride = 0) => {
     for (let i = 0; i < n; i++) {
-      const p = makeBrick(type, 0, 0, 0.55, 0.26);
+      const p = makeBrick(type, 0, 0, boss ? 0.65 : 0.55, boss ? 0.28 : 0.26);
+      if (hpOverride > 0) p.hits = p.maxHits = hpOverride;
       p.orbit = { cx, cy, rx, ry, ang: i / n * Math.PI * 2, speed, boss };
       p.x = cx + Math.cos(p.orbit.ang) * rx;
       p.y = cy + Math.sin(p.orbit.ang) * ry;
@@ -745,9 +755,10 @@ function loadBricks(w, stage) {
   if (stage.orbit) {
     const o = stage.orbit;
     const core = makeBrick('explosive', o.cx, o.cy, 0.6, 0.4);
+    if (o.coreHp > 0) core.hits = core.maxHits = o.coreHp;
     core.blast = 4.6;                                    // sniping the core blows the whole ring
     w.bricks.push(core);
-    ring(o.cx, o.cy, o.rx, o.ry, o.n, o.type, o.speed);
+    ring(o.cx, o.cy, o.rx, o.ry, o.n, o.type, o.speed, null, o.ringHp ?? 0);
   }
   if (stage.boss) {
     const core = makeBrick('boss', 0, 4.2, 1.15, 0.8);
@@ -755,7 +766,8 @@ function loadBricks(w, stage) {
     core.fireT = 4; core.fire = stage.boss.fire; core.orbSpeed = stage.boss.orb; core.phase2 = false;
     w.bricks.push(core);
     w.boss = core;
-    ring(core.x, core.y, 2.9, 1.95, stage.boss.plates, 'plate', 0.42, core);
+    ring(core.x, core.y, 2.9, 1.95, stage.boss.plates, 'plate', stage.boss.plateSpeed ?? 0.45, core, stage.boss.plateHp ?? 0);
+    syncBossShield(w);                                   // orbiting plates shield the core until broken
   }
 }
 
@@ -763,7 +775,7 @@ const bricksLeft = w => w.bricks.reduce((n, b) => n + (b.alive && b.hits !== Inf
 const paddleMaxX = w => w.halfW - w.paddle.hw;
 
 function makeBall(w, speed = BALL_SPEED) {
-  return { x: w.paddle.x, y: w.paddle.y + w.paddle.hh + BALL_RADIUS + 0.01, vx: 0, vy: 0, speed, maxSpeed: speed * BALL_SPEED_MAX / BALL_SPEED, docked: true, dockOffset: 0, lost: false, warpCd: 0, warp: null };
+  return { x: w.paddle.x, y: w.paddle.y + w.paddle.hh + BALL_RADIUS + 0.01, vx: 0, vy: 0, speed, maxSpeed: speed * BALL_SPEED_MAX / BALL_SPEED, docked: true, dockOffset: 0, lost: false, warpCd: 0, warp: null, dryHits: 0 };
 }
 
 const WARP_DUR = 0.20, WARP_EXIT_CD = 0.65;
@@ -874,7 +886,7 @@ function hitBrick(w, br, ball) {
   if (br.hits === Infinity) { w.emit('brick', { brick: br, ball, destroyed: false }); return; }
   if (br.shield && br.shield.alive) { w.emit('shield', { brick: br, ball }); return; }
   br.hits--;
-  if (BRICK_TYPES[br.type].regen) br.regenT = 6;
+  if (BRICK_TYPES[br.type].regen) br.regenT = 8;
   if (br.hits > 0) { w.emit('brick', { brick: br, ball, destroyed: false }); return; }
   br.alive = false;
   if (ball) ball.speed = Math.min(ball.speed * 1.012, ball.maxSpeed);
@@ -883,16 +895,22 @@ function hitBrick(w, br, ball) {
     w.emit('overload', { brick: br });
     for (const o of w.bricks) if (o.alive && o.shield === br) hitBrick(w, o, null);
   }
+  if (br.type === 'plate' && w.boss && w.boss.alive) {
+    const was = w.boss.shield;
+    syncBossShield(w);
+    if (was && !w.boss.shield) w.emit('coreExposed', { boss: w.boss });
+  }
   if (br.type === 'boss') {
     for (const o of w.orbs) o.alive = false;
     for (const o of w.bricks) if (o.alive && o.type === 'plate') { if (!(o.shield && o.shield.alive)) o.hits = 1; hitBrick(w, o, null); }
   }
   if (BRICK_TYPES[br.type].explode) {
     w.emit('explode', { brick: br });
+    const dmg = br.blast ? 4 : 2;
     for (const o of w.bricks) {
       if (!o.alive || o.hits === Infinity || o.type === 'boss') continue;
       const near = o.row >= 0 && br.row >= 0 ? Math.abs(o.row - br.row) <= 1 && Math.abs(o.col - br.col) <= 1 : Math.hypot(o.x - br.x, o.y - br.y) < (br.blast ?? 2.7);
-      if (near) { if (!(o.shield && o.shield.alive)) o.hits = 1; hitBrick(w, o, ball); }
+      if (near) for (let k = 0; k < dmg && o.alive; k++) { hitBrick(w, o, ball); if (o.shield && o.shield.alive) break; }
     }
   }
   if (BRICK_TYPES[br.type].prism && br.row >= 0) {        // three piercing sparks: left, right and up, two cells deep
@@ -900,7 +918,9 @@ function hitBrick(w, br, ball) {
     for (const o of w.bricks) {
       if (!o.alive || o.row < 0 || o.hits === Infinity) continue;
       const dr = o.row - br.row, dc = o.col - br.col;
-      if ((dr === 0 && Math.abs(dc) <= 2) || (dc === 0 && dr < 0 && dr >= -2)) { if (!(o.shield && o.shield.alive)) o.hits = 1; hitBrick(w, o, null); }   // the sparks smash, armor or not
+      if ((dr === 0 && Math.abs(dc) <= 2) || (dc === 0 && dr < 0 && dr >= -2)) {
+        for (let k = 0; k < 2 && o.alive; k++) { hitBrick(w, o, null); if (o.shield && o.shield.alive) break; }
+      }
     }
   }
 }
@@ -980,9 +1000,9 @@ function substep(w, b, h, px) {
     const d = Math.hypot(ex, ey);
     if (d >= R) continue;
     if (pierce && br.hits !== Infinity && br.type !== 'boss' && !(br.shield && br.shield.alive)) {
-      // Meteor Sawblade: saws straight through anything breakable, no bounce
-      br.hits = 1;
+      // Meteor Sawblade: saws straight through breakable bricks (2 dmg), no bounce
       hitBrick(w, br, b);
+      if (br.alive) hitBrick(w, br, b);
       w.emit('saw', { x: br.x, y: br.y, r: 0.8 });
       continue;
     }
@@ -997,6 +1017,7 @@ function substep(w, b, h, px) {
     if (b.charged) { const n = b.charged; b.charged = 0; w.emit('strikeHit', { brick: br }); for (let i = 0; i < n && br.alive && br.hits !== Infinity && !(br.shield && br.shield.alive); i++) hitBrick(w, br, null); }
   }
   if (hit) {
+    b.dryHits = 0;
     const l = Math.hypot(nx, ny);
     if (l > 1e-9) {
       nx /= l; ny /= l;
@@ -1018,6 +1039,12 @@ function substep(w, b, h, px) {
     b.x = bp.x + ux * (min + 1e-4); b.y = bp.y + uy * (min + 1e-4);
     const vn = b.vx * ux + b.vy * uy;
     if (vn < 0) { b.vx -= 2 * vn * ux; b.vy -= 2 * vn * uy; }
+    b.dryHits = (b.dryHits || 0) + 1;
+    if (b.dryHits >= 6) {                                // break periodic bumper-portal orbits
+      const a = Math.atan2(b.vx, b.vy) + (b.dryHits % 2 ? 0.18 : -0.18);
+      b.vx = Math.sin(a) * b.speed; b.vy = Math.cos(a) * b.speed;
+      b.dryHits = 0;
+    }
     normalizeBall(b);
     b.x = clamp(b.x, minX, maxX); b.y = Math.min(b.y, maxY);
     bp.flash = 1;
@@ -1050,6 +1077,7 @@ function substep(w, b, h, px) {
         b.vy = Math.cos(a) * b.speed;
         normalizeBall(b);
         b.y = p.y + Math.sqrt(Math.max(0, (R + p.hh) ** 2 - ex * ex)) + 1e-4;
+        b.dryHits = 0;
         w.emit('paddle', { ball: b, offset });
         if (w.catchT > 0) { b.docked = true; b.dockOffset = clamp(rel, -p.hw, p.hw); w.emit('catch', { ball: b }); }
       } else {                                           // clipped the end below its middle: knocked aside
@@ -1090,7 +1118,7 @@ function moveBricks(w, dt) {
     }
     if (br.regenT > 0) {
       br.regenT -= dt;
-      if (br.regenT <= 0 && br.hits < br.maxHits) { br.hits++; if (br.hits < br.maxHits) br.regenT = 6; w.emit('regen', { brick: br }); }
+      if (br.regenT <= 0 && br.hits < br.maxHits) { br.hits++; if (br.hits < br.maxHits) br.regenT = 8; w.emit('regen', { brick: br }); }
     }
   }
 }
@@ -1132,8 +1160,14 @@ function stepWorld(w, dt) {
 
   const boss = w.boss;
   if (boss && boss.alive && w.balls.some(b => !b.docked)) {
+    syncBossShield(w);
     boss.fireT -= dt;
-    if (!boss.phase2 && boss.hits <= boss.maxHits / 2) { boss.phase2 = true; w.emit('phase2', { boss }); }
+    if (!boss.phase2 && boss.hits <= boss.maxHits / 2) {
+      boss.phase2 = true;
+      for (const p of w.bricks) if (p.type === 'plate') { p.alive = true; p.hits = 1; p.flash = 1; }
+      syncBossShield(w);
+      w.emit('phase2', { boss });
+    }
     if (boss.fireT <= 0) {
       boss.fireT = boss.fire * (boss.phase2 ? 0.6 : 1);
       const o = w.orbs.find(o => !o.alive);
@@ -1385,40 +1419,6 @@ for (const type of ['pointerdown', 'mousedown', 'click']) $('raw-toggle').addEve
   if (type === 'click') setRawMouse(!rawMouse);
 });
 addEventListener('keydown', event => { if (event.code === 'KeyG' && !event.repeat) setRawMouse(!rawMouse); });
-
-// ---- the saved run ----------------------------------------------------------
-function loadRun() {
-  if (FIXED_SEED) return null;
-  const r = saved.get('state', null);
-  if (!r || typeof r !== 'object' || !Number.isInteger(r.stage) || r.stage < 0 || r.stage >= STAGES.length || !Number.isInteger(r.lives) || r.lives < 1) return null;
-  return {
-    stage: r.stage,
-    score: savedCount(r.score),
-    lives: savedInt(r.lives, 1, 999),
-    E: savedInt(r.E, 0, 3),
-    W: savedKey(WEAPON_CD, r.W),
-    T: savedInt(r.T, 1, 3, 1),
-    R: savedKey(RIGHT_CD, r.R),
-    Mi: savedKey(MID_CD, r.Mi),
-    B: savedInt(r.B, 0, 3),
-  };
-}
-function saveRun() {
-  if (FIXED_SEED) return;
-  saved.set('state', { stage: stageIndex, score, lives, E: expandTier, W: weapon, T: weaponTier, R: rightPow, Mi: midPow, B: world.barrier });
-}
-function clearRun() { if (!FIXED_SEED) saved.remove('state'); }
-function showContinue() {
-  const r = loadRun();
-  $('continue').textContent = r ? `Continue: Stage ${r.stage + 1} · ${STAGES[r.stage].name} · Score ${formatScore(r.score)}` : '';
-  $('new-run-title').hidden = !r;
-}
-for (const btn of document.querySelectorAll('.new-run')) for (const type of ['pointerdown', 'mousedown', 'click']) btn.addEventListener(type, event => {
-  event.stopPropagation();
-  if (type !== 'click') return;
-  clearRun();
-  startRound();
-});
 
 // ---- synth ------------------------------------------------------------------
 const PENTA = [0, 2, 4, 7, 9];
@@ -1831,15 +1831,26 @@ function spawnCapsule(x, y, type) {
   scene.add(c.model);                                  // a model is in the scene only while its capsule falls
   ringAt(x, y, 0.4, 0.1, 1.2, FX.pw[type], 0.4);
 }
-function pickType(noHazard = false) {
-  const weight = t => (t === '+' && lives >= 6) || (noHazard && HAZARDS.has(t)) ? 0 : PW_WEIGHT[t];
+function pickType(noHazard = false, dropNum = 99) {
+  const weight = t => {
+    if (t === '+' && lives >= 6) return 0;
+    if (noHazard && HAZARDS.has(t)) return 0;
+    if (!weapon && dropNum <= 1) return WEAPON_CD[t] ? PW_WEIGHT[t] : 0;   // early stage drop: ensure player gets a weapon
+    if (dropNum === 1) return (RIGHT_CD[t] || MID_CD[t] || t === 'E') ? PW_WEIGHT[t] : 0;   // second drop: superpower or expand
+    if (t === 'M' && (world.balls.length >= 2 || dropNum < 3)) return 0;   // multi-ball arrives mid-stage and never stacks past active multi-ball
+    let w = PW_WEIGHT[t];
+    if (weapon && WEAPON_CD[t]) w *= 0.5;
+    else if (rightPow && RIGHT_CD[t]) w *= 0.5;
+    else if (midPow && MID_CD[t]) w *= 0.5;
+    return w;
+  };
   let total = 0;
   for (const t of PW_TYPES) total += weight(t);
   let r = random() * total;
   for (const t of PW_TYPES) if ((r -= weight(t)) < 0) return t;
   return 'E';
 }
-// a brick's drop roll; the very first capsule of stage 1 is always a reward, never a hazard
+// a brick's drop roll; the first two capsules of each stage build a reliable weapon + superpower arc
 function rollDrop(brick, ignoreCd = false) {
   const chance = BRICK_TYPES[brick.type].drop;
   if (!(chance > 0)) return null;
@@ -1848,7 +1859,7 @@ function rollDrop(brick, ignoreCd = false) {
   if (capsules.filter(c => c.alive).length >= MAX_CAPSULES) return null;
   if (random() >= chance && sinceDrop < PITY) return null;
   sinceDrop = 0; dropCd = DROP_CD;
-  const type = pickType(stageIndex === 0 && stageDrops === 0);
+  const type = pickType(stageDrops === 0, stageDrops);
   stageDrops++;
   return type;
 }
@@ -1968,12 +1979,12 @@ function nearestBrick(x, y, any = false, skip = null) {
   }
   return best;
 }
-// a 3×3-brick blast: breaks everything breakable in reach (the boss takes 2)
+// a 3×3-brick blast: deals 2 damage to breakable bricks in reach (and 2 to an unshielded boss)
 function blast(x, y, k = 1, ball = null) {
   for (const o of world.bricks) {
     if (!o.alive || o.hits === Infinity || Math.abs(o.x - x) > 1.6 * k + o.hw || Math.abs(o.y - y) > 0.8 * k + o.hh) continue;
-    if (o.type === 'boss') { hitBrick(world, o, ball); if (o.alive) hitBrick(world, o, ball); }
-    else { if (!(o.shield && o.shield.alive)) o.hits = 1; hitBrick(world, o, ball); }
+    hitBrick(world, o, ball);
+    if (o.alive && !(o.shield && o.shield.alive)) hitBrick(world, o, ball);
   }
   vfx('nova', { x, y, k });
 }
@@ -2119,10 +2130,12 @@ function fireLasers() {
 }
 const missiles = Array.from({ length: 12 }, () => ({ alive: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, fin: false }));
 function spawnMissile(x, y, lean, fin) {
-  const m = missiles.find(m => !m.alive);
+  let m = missiles.find(m => !m.alive);
+  if (!m && fin) m = missiles.find(m => !m.fin);          // finisher missiles always get a slot
   if (!m) return false;
-  Object.assign(m, { alive: true, x, y, vx: Math.sin(lean) * 13, vy: Math.cos(lean) * 13, life: 5, fin });
-  burst(x, y, 0.45, 8, FX.pw.H, 3, 0.25, 0.22, 2, 0);
+  const sx = clamp(x, -ARENA_HALF_W + 0.5, ARENA_HALF_W - 0.5);
+  Object.assign(m, { alive: true, x: sx, y, vx: Math.sin(lean) * 13, vy: Math.cos(lean) * 13, life: 5, fin });
+  burst(sx, y, 0.45, 8, FX.pw.H, 3, 0.25, 0.22, 2, 0);
   return true;
 }
 // Returns true only when at least one projectile actually left the ship: pre-allocated pools can be full.
@@ -2134,13 +2147,13 @@ function fireWeapon() {
     if (!shot) return false;
     sound(180, 0.25, 'sawtooth', 520, 0.08); noise(0.12, 0.08, 1200); recoil = 0.15;
   } else {
-    const n = 3 + weaponTier * 2;                        // 5, 7, 9 shards
+    const n = 4 + weaponTier;                            // 5, 6, 7 shards (tier 1 keeps exact 5-way fan)
     let shot = 0;
     for (let i = 0; i < n; i++) {
       const l = world.lasers.find(l => !l.alive);
       if (!l) break;
       const a = (i / (n - 1) - 0.5) * 1.1;
-      Object.assign(l, { alive: true, x: paddle.x, y: paddle.y + 0.35, vx: Math.sin(a) * 22, vy: Math.cos(a) * 22, dmg: 2, kind: 'K' });
+      Object.assign(l, { alive: true, x: paddle.x, y: paddle.y + 0.35, vx: Math.sin(a) * 22, vy: Math.cos(a) * 22, dmg: 1, kind: 'K' });
       shot++;
     }
     if (!shot) return false;                             // pool full: no shards, so no recoil, no cooldown
@@ -2161,9 +2174,8 @@ function missileHit(m, t) {
   m.alive = false;
   if (m.fin) { t.shield = null; if (t.type !== 'boss') t.hits = 1; }        // a finisher always lands
   hitBrick(world, t, null);
-  if (!m.fin && t.alive && !(t.shield && t.shield.alive)) hitBrick(world, t, null);
   vfx('missileHit', { x: t.x, y: t.y, fin: m.fin });
-  if (!m.fin && (synMask & 2)) blast(t.x, t.y, 1);                          // INFERNO BARRAGE
+  if (!m.fin && (synMask & 2)) blast(t.x, t.y, 0.75);                       // INFERNO BARRAGE
 }
 function stepMissiles(dt) {
   for (const m of missiles) {
@@ -2178,7 +2190,11 @@ function stepMissiles(dt) {
       if ((Math.abs(dx) < t.hw + 0.2 && Math.abs(dy) < t.hh + 0.2) || (m.fin && m.life <= 0)) { missileHit(m, t); continue; }
     }
     m.x += m.vx * dt; m.y += m.vy * dt;
-    if (m.life <= 0 || Math.abs(m.x) > ARENA_HALF_W || Math.abs(m.y) > ARENA_HALF_H) { m.alive = false; vfx('missileHit', { x: m.x, y: m.y, fin: m.fin }); }
+    if (m.fin) {
+      // Finisher overdrive missiles bounce off arena walls so corner bricks never evade them
+      if (Math.abs(m.x) > ARENA_HALF_W - 0.2) { m.x = Math.sign(m.x) * (ARENA_HALF_W - 0.2); m.vx = -m.vx * 0.5; }
+      if (Math.abs(m.y) > ARENA_HALF_H - 0.2) { m.y = Math.sign(m.y) * (ARENA_HALF_H - 0.2); m.vy = -m.vy * 0.5; }
+    } else if (m.life <= 0 || Math.abs(m.x) > ARENA_HALF_W || Math.abs(m.y) > ARENA_HALF_H) { m.alive = false; vfx('missileHit', { x: m.x, y: m.y, fin: m.fin }); }
   }
 }
 // HOMING SHARDS: scatter pellets bend toward the nearest brick
@@ -2308,7 +2324,15 @@ function onWorldEvent(type, data) {
       burst(brick.x, brick.y, 0.4, 8, FX.gold, 4, 0.35, 0.18);
     } else {
       // metallic clang for armor, a deep knock for the boss
-      if (brick.type === 'boss') { noise(0.12, 0.18, 900); sound(110, 0.2, 'sawtooth', 70, 0.12); shake = Math.max(shake, 0.18); }
+      if (brick.type === 'boss') {
+        noise(0.12, 0.18, 900); sound(110, 0.2, 'sawtooth', 70, 0.12); shake = Math.max(shake, 0.18);
+        if ((brick.maxHits - brick.hits) % 10 === 0 && dropCd <= 0 && capsules.filter(c => c.alive).length < MAX_CAPSULES) {
+          dropCd = DROP_CD;
+          const d = pickType(true, !weapon ? 0 : stageDrops);
+          stageDrops++;
+          spawnCapsule(brick.x, brick.y - brick.hh, d);
+        }
+      }
       else { noise(0.06, 0.12, 3500); sound(880, 0.05, 'square', 660, 0.05); sound(2637, 0.12, 'sine', 2490, 0.03); }
       burst(brick.x, brick.y, 0.4, 10, col, 4, 0.35, 0.18);
       ringAt(brick.x, brick.y, 0.3, 0.2, 1, col, 0.3);
@@ -2342,8 +2366,12 @@ function onWorldEvent(type, data) {
     ringAt(b.x, b.y, 0.4, 0.2, 2.4, c, 0.4); burst(b.x, b.y, 0.45, 26, c, 9, 0.45, 0.24);
     sound(1320, 0.18, 'triangle', 2640, 0.08);
   } else if (type === 'phase2') {
-    callout('PHASE 2!', FX.orb, -1); shake = Math.max(shake, 0.5);
+    callout('PHASE 2! SHIELDS RESTORED!', FX.orb, -1); shake = Math.max(shake, 0.5);
     ringAt(data.boss.x, data.boss.y, 0.6, 0.5, 8, FX.orb, 0.7); sound(110, 0.6, 'sawtooth', 440, 0.14);
+    spawnCapsule(data.boss.x, data.boss.y - data.boss.hh, pickType(true, stageDrops));   // Phase 2 shakes loose a bonus supply pickup
+  } else if (type === 'coreExposed') {
+    callout('CORE EXPOSED!', FX.shield, -1); shake = Math.max(shake, 0.35);
+    ringAt(data.boss.x, data.boss.y, 0.5, 0.4, 6, FX.shield, 0.6); sound(880, 0.35, 'sawtooth', 220, 0.12);
   } else if (type === 'saw') {
     ringAt(data.x, data.y, 0.35, 0.3, data.r + 0.6, FX.pierce, 0.35);
     burst(data.x, data.y, 0.4, 12, FX.pierce, 5, 0.35, 0.22);
@@ -3013,32 +3041,33 @@ function launchDocked() {
   for (const b of world.balls) if (b.docked) launchBall(world, b);
 }
 
+function clearStagePowers() {
+  expandTier = 0; weapon = null; weaponTier = 0; rightPow = null; midPow = null;
+  weaponCd = rightCd = midCd = 0;
+  Object.assign(world, { barrier: 0, pierceT: 0, pierceN: 0, catchT: 0, zapT: 0, zapN: 0, slowT: 0, slowN: 0, sinkT: 0, timeScale: 1 });
+  sinceDrop = 0; shrinkT = 0; frenzyT = 0; synMask = 0;
+  paddle.hw = PADDLE_HALF_W;
+  paddle.x = paddle.prevX = clamp(paddle.x, -paddleMaxX(world), paddleMaxX(world));
+}
+
 function reset() {
-  const run = loadRun();
-  score = savedCount(run?.score);
-  lives = savedInt(run?.lives, 1, 999, START_LIVES);
-  expandTier = savedInt(run?.E, 0, 3);
-  weapon = savedKey(WEAPON_CD, run?.W); weaponTier = weapon ? savedInt(run.T, 1, 3, 1) : 0;
-  rightPow = savedKey(RIGHT_CD, run?.R); midPow = savedKey(MID_CD, run?.Mi);
-  weaponCd = rightCd = midCd = 0; comboT = 0;
-  Object.assign(world, { barrier: savedInt(run?.B, 0, 3), pierceT: 0, pierceN: 0, catchT: 0, zapT: 0, zapN: 0, slowT: 0, slowN: 0, sinkT: 0, timeScale: 1 });
-  keyVel = 0; sinceDrop = 0; hitStop = 0; shrinkT = 0; frenzyT = 0;
-  paddle.hw = PADDLE_HALF_W * EXPAND[expandTier];
+  score = 0;
+  lives = START_LIVES;
+  comboT = 0; keyVel = 0; hitStop = 0;
+  clearStagePowers();
   setPaddleX(0, null);
   holdPaddle();
   paddle.prevX = paddle.x;
   paddle.vel = 0;
   _xHistory.length = 0;
-  loadStage(run?.stage ?? 0);
-  synMask = calcSyn();                                 // a continued run's synergies are not announced again
-  showContinue();
+  loadStage(0);
 }
 
 function stageClear() {
   score += lives * 500;
   vfx('stageClear', { stage: stageIndex });
-  if (stageIndex + 1 < STAGES.length) { loadStage(stageIndex + 1); saveRun(); }
-  else { clearRun(); endRound(true, { title: 'MONOLITH SHATTERED', detail: `Score ${formatScore(score)} with ${lives} ${lives === 1 ? 'ball' : 'balls'} to spare` }); }
+  if (stageIndex + 1 < STAGES.length) { clearStagePowers(); loadStage(stageIndex + 1); }
+  else endRound(true, { title: 'MONOLITH SHATTERED', detail: `Score ${formatScore(score)} with ${lives} ${lives === 1 ? 'ball' : 'balls'} to spare` });
 }
 
 function update(dt) {
@@ -3107,7 +3136,7 @@ function update(dt) {
     if (weapon && --weaponTier <= 0) weapon = null;
     Object.assign(world, { pierceT: 0, catchT: 0, zapT: 0, slowT: 0, sinkT: 0 });
     frenzyT = 0;
-    if (lives <= 0) { clearRun(); return endRound(false, { detail: `Score ${formatScore(score)} · Stage ${stageIndex + 1} ${STAGES[stageIndex].name}` }); }
+    if (lives <= 0) return endRound(false, { detail: `Score ${formatScore(score)} · Stage ${stageIndex + 1} ${STAGES[stageIndex].name}` });
     serveBall();
   }
   if (bricksLeft(world) === 0) stageClear();
@@ -3209,12 +3238,19 @@ function drawEffects(dt) {
   boltLines.geometry.setDrawRange(0, seg * 2);
   if (seg) bp.needsUpdate = bc.needsUpdate = true;
 
-  // shield tethers from each live generator to the bricks it guards
+  // shield tethers from each live generator to the bricks it guards, and from orbiting plates to a shielded boss
   const tp = tetherLines.geometry.attributes.position, tc = tetherLines.geometry.attributes.color;
   let tn = 0;
   _c.copy(FX.shield).multiplyScalar(0.6 + 0.4 * Math.sin(gameTime * 6));
   for (const br of world.bricks) {
-    if (tn >= TETHERS || !br.alive || !br.shield || !br.shield.alive) continue;
+    if (tn >= TETHERS || !br.alive) continue;
+    if (br.type === 'plate' && world.boss && world.boss.alive) {
+      tp.setXYZ(tn * 2, br.x, 0.52, -br.y); tp.setXYZ(tn * 2 + 1, world.boss.x, 0.75, -world.boss.y);
+      tc.setXYZ(tn * 2, _c.r, _c.g, _c.b); tc.setXYZ(tn * 2 + 1, _c.r, _c.g, _c.b);
+      tn++;
+      continue;
+    }
+    if (!br.shield || !br.shield.alive || br.type === 'boss') continue;
     tp.setXYZ(tn * 2, br.shield.x, 0.52, -br.shield.y); tp.setXYZ(tn * 2 + 1, br.x, 0.52, -br.y);
     tc.setXYZ(tn * 2, _c.r, _c.g, _c.b); tc.setXYZ(tn * 2 + 1, _c.r, _c.g, _c.b);
     tn++;
@@ -3237,7 +3273,7 @@ function drawEffects(dt) {
 function brickKey(br) {
   if (br.ghost) return 'ghost';
   if (br.brittle) return 'armor2';                       // gold cracked by the endgame lock-on
-  if (br.type === 'armored' || br.type === 'heavy' || br.type === 'plate') return 'armor' + Math.min(2, br.maxHits - br.hits);
+  if (br.type === 'armored' || br.type === 'heavy' || br.type === 'plate') return 'armor' + (br.hits >= br.maxHits ? 0 : Math.min(2, 1 + Math.floor((br.maxHits - br.hits - 1) * 2 / Math.max(1, br.maxHits - 1))));
   return brickBuckets[br.type] ? br.type : 'standard';
 }
 function drawBricks(dt, t) {
@@ -3262,7 +3298,7 @@ function drawBricks(dt, t) {
     if (br.type === 'prism') glow += 0.2 * Math.sin(t * 6 + br.col);
     if (br.peak) glow += 0.6;
     if (br.type === 'generator') glow += 0.25 * Math.sin(t * 5);
-    if (br.regenT > 0) glow += 0.35 + 0.35 * Math.sin(t * (4 + (6 - br.regenT) * 2));
+    if (br.regenT > 0) glow += 0.35 + 0.35 * Math.sin(t * (4 + (8 - br.regenT) * 2));
     if (br.shield && br.shield.alive) glow += 0.12;
     glow = Math.round((glow + br.flash * 0.9) * 200) / 200;
     if (glow !== br._g) { br._g = glow; m.geometry.attributes.aGlow.array[br._i] = glow; m._dg = true; }

@@ -91,7 +91,7 @@ async function launchChromium() {
   const useSwift = process.argv.includes('--swiftshader');
   const chromeArgs = [
     ...(isShell ? [] : ['--headless=new']),
-    '--no-sandbox', '--disable-dev-shm-usage', '--disable-extensions',
+    '--no-sandbox', '--disable-dev-shm-usage', '--disable-extensions', '--mute-audio',
     ...(useSwift ? ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] : ['--use-angle=gl-egl', '--ignore-gpu-blocklist']),
     '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0',
     `--user-data-dir=${userDataDir}`, '--window-size=1280,800', 'about:blank',
@@ -374,7 +374,7 @@ async function rf2WarpCooldownTests() {
     t.launch(); t.give('L');
     const normal = a.fireTestWeaponCycle();
     const cdNormal = a.slots.left.cooldown;
-    t.step(1.2);                                            // let the first volley clear the arena
+    t.step(1.6);                                            // let the first volley and cooldown clear
     for (let i = 0; i < 80; i++) a.fireTestWeapon();        // fill every pooled laser slot
     const flooded = a.lasers.length;
     const tick = a.fireTestWeaponCycle();
@@ -542,7 +542,7 @@ try {
     await mouseUp(rcx, rcy, 'left', MASK[other]);            // left released, the power button stays down
     await sleep(80);
     const mid = await evaluate(`({ held: window.__ARCHANOID__.mouseHeld, buttons: window.__ARCHANOID__.mouseButtons, cd: window.__ARCHANOID__.slots.left.cooldown })`);
-    await sleep(520);                                         // past the laser's 0.34s cooldown: no refire allowed
+    await sleep(1650);                                        // past the laser's 1.45s cooldown: no refire allowed
     const after = await evaluate(`({ held: window.__ARCHANOID__.mouseHeld, buttons: window.__ARCHANOID__.mouseButtons, cd: window.__ARCHANOID__.slots.left.cooldown })`);
     await mouseUp(rcx, rcy, other, 0);
     const midOk = mid.held === false && Array.isArray(mid.buttons) && !mid.buttons.includes(0) && mid.buttons.includes(code);
@@ -821,7 +821,7 @@ try {
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cx, y: cy, button: 'left', buttons: 0, clickCount: 1 }, sessionId);
     check(`real Left Click fires weapon ${code}`, n >= min, `projectiles=${n}`);
   }
-  const powers = [['right', 'N', 3.5, 'nova'], ['right', 'W', 7, 'meteor'], ['right', 'B', 3.5, 'slam'], ['middle', 'Z', 5, 'storm'], ['middle', 'S', 7, 'chrono'], ['middle', 'A', 6, 'shieldUp']];
+  const powers = [['right', 'N', 12, 'nova'], ['right', 'W', 15, 'meteor'], ['right', 'B', 10, 'slam'], ['middle', 'Z', 13, 'storm'], ['middle', 'S', 15, 'chrono'], ['middle', 'A', 13, 'shieldUp']];
   for (const [slot, code, cd, effect] of powers) {
     const fire = slot === 'right' ? 'fireRightPower' : 'fireMiddlePower';
     const p = await evaluate(`(() => { const a = window.__ARCHANOID__, t = window.__t; t.launch(); t.step(0.25); t.give('${code}'); t.ev.length = 0;
@@ -967,25 +967,35 @@ try {
   check('no campaign keys in localStorage under #seed=1', campaignKeys.length === 0, `keys=${JSON.stringify(lsAfter)}`);
   check('no new localStorage keys written by seeded round start', JSON.stringify(lsAfter) === JSON.stringify(lsBefore), `before=${JSON.stringify(lsBefore)} after=${JSON.stringify(lsAfter)}`);
 
-  // ---------- 17. corrupt save data ----------
-  section('17. Corrupt localStorage save cannot reach physics or the HUD');
+  // ---------- 17. classic arcade boot + corrupt save data + best persistence ----------
+  section('17. Classic arcade fresh Stage 1 start, corrupt save resilience, and best persistence');
   const corruptKeys = ['omarchy-game:archanoid:state', 'omarchy-game:archanoid:best'];
   const savedBefore = await evaluate(`(${JSON.stringify(corruptKeys)}).map(k => [k, localStorage.getItem(k)])`);
   await evaluate(`(() => {
-    localStorage.setItem('omarchy-game:archanoid:state', JSON.stringify({ stage: 1, score: 'bad', lives: 3, E: 'x', B: 99.5, T: 'tier', R: 'nope', W: 7, Mi: {} }));
+    localStorage.setItem('omarchy-game:archanoid:state', JSON.stringify({ stage: 5, score: 99999, lives: 5, E: 2, B: 3, T: 2, R: 'N', W: 'L', Mi: 'Z' }));
     localStorage.setItem('omarchy-game:archanoid:best', JSON.stringify('oops'));
   })()`);
   await navigateFresh(baseUrl);
   await gameReady();
-  const corruptHud = await evaluate(`({ best: document.getElementById('best').textContent, cont: document.getElementById('continue').textContent })`);
-  check('corrupt best shows a real score, never NaN/undefined', !/NaN|Infinity|undefined/.test(corruptHud.best), `best=${JSON.stringify(corruptHud.best)}`);
-  check('corrupt continue line is fully sanitized', !/NaN|Infinity|undefined/.test(corruptHud.cont), `continue=${JSON.stringify(corruptHud.cont)}`);
+  const classicBoot = await evaluate(`({
+    best: document.getElementById('best').textContent,
+    hasContinue: !!document.getElementById('continue') || !!document.getElementById('new-run-title') || document.querySelectorAll('.new-run').length > 0,
+    leftoverState: localStorage.getItem('omarchy-game:archanoid:state'),
+  })`);
+  check('corrupt best shows a real score, never NaN/undefined', !/NaN|Infinity|undefined/.test(classicBoot.best), `best=${JSON.stringify(classicBoot.best)}`);
+  check('classic arcade UI has no continue / new-run chrome and clears leftover state key', !classicBoot.hasContinue && classicBoot.leftoverState === null, JSON.stringify(classicBoot));
   await startRound();
-  const corrupt = await evaluate(`(() => { const a = window.__ARCHANOID__, b = a.balls[0] ?? {};
+  const freshStart = await evaluate(`(() => { const a = window.__ARCHANOID__, b = a.balls[0] ?? {};
     return { hw: a.paddleHalfW, px: a.paddleX, bx: b.x, by: b.y, score: a.score, lives: a.lives, stage: a.stage, slots: a.slots, E: a.activePowerups.E, A: a.activePowerups.A }; })()`);
-  check('corrupt run keeps a finite paddle and docked ball', Number.isFinite(corrupt.hw) && corrupt.hw > 0 && Number.isFinite(corrupt.px) && Number.isFinite(corrupt.bx) && Number.isFinite(corrupt.by), JSON.stringify(corrupt));
-  check('corrupt fields fall back to valid values', corrupt.score === 0 && corrupt.lives === 3 && corrupt.stage === 2 && corrupt.slots.left.type === null && corrupt.slots.right.type === null && corrupt.slots.middle.type === null && corrupt.E === 0 && corrupt.A === 0,
-    JSON.stringify({ score: corrupt.score, lives: corrupt.lives, stage: corrupt.stage, slots: corrupt.slots, E: corrupt.E, A: corrupt.A }));
+  check('fresh classic arcade start keeps a finite paddle and docked ball', Number.isFinite(freshStart.hw) && freshStart.hw > 0 && Number.isFinite(freshStart.px) && Number.isFinite(freshStart.bx) && Number.isFinite(freshStart.by), JSON.stringify(freshStart));
+  check('always starts cleanly at Stage 1 with default lives and empty slots', freshStart.score === 0 && freshStart.lives === 3 && freshStart.stage === 1 && freshStart.slots.left.type === null && freshStart.slots.right.type === null && freshStart.slots.middle.type === null && freshStart.E === 0 && freshStart.A === 0,
+    JSON.stringify({ score: freshStart.score, lives: freshStart.lives, stage: freshStart.stage, slots: freshStart.slots, E: freshStart.E, A: freshStart.A }));
+  // Verify valid high score (best) still persists across reload
+  await evaluate(`localStorage.setItem('omarchy-game:archanoid:best', JSON.stringify(42500))`);
+  await navigateFresh(baseUrl);
+  await gameReady();
+  const persistedBest = await evaluate(`document.getElementById('best').textContent`);
+  check('high score (best) persists across reload', /42[,. ]?500/.test(persistedBest), `best=${JSON.stringify(persistedBest)}`);
   await evaluate(`(${JSON.stringify(savedBefore)}).forEach(([k, v]) => v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v))`);
 
   // ---------- 18. explosive chain vs generator shield ----------
