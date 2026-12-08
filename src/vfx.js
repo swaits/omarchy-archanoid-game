@@ -245,9 +245,12 @@ export function createVfx({ env, scene, camera, renderer, world, audio, g, rand 
   }
   function flashTexture() {
     const c = document.createElement('canvas'); c.width = c.height = 128;
-    const ctx = c.getContext('2d'), grad = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-    for (const [at, a] of [[0, 1], [0.18, 0.85], [0.45, 0.4], [0.75, 0.12], [1, 0]]) grad.addColorStop(at, `rgba(255,255,255,${a})`);
-    ctx.fillStyle = grad; ctx.fillRect(0, 0, 128, 128);
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      const grad = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+      for (const [at, a] of [[0, 1], [0.18, 0.85], [0.45, 0.4], [0.75, 0.12], [1, 0]]) grad.addColorStop(at, `rgba(255,255,255,${a})`);
+      ctx.fillStyle = grad; ctx.fillRect(0, 0, 128, 128);
+    }
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
   }

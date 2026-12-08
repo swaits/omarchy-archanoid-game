@@ -33,9 +33,10 @@ export function createGame(env) {
   for (const [key, value] of Object.entries(PALETTE)) document.documentElement.style.setProperty(`--${key}`, value);
 
   const saved = createSaved(localStorage);
-  const FIXED_SEED = launchParam('seed', location.hash) !== null;
+  const safeHash = (() => { try { return location?.hash ?? ''; } catch { return ''; } })();
+  const FIXED_SEED = launchParam('seed', safeHash) !== null;
   if (!FIXED_SEED) saved.remove('state');                 // classic arcade mode: never keep legacy run-continue state
-  const prng = createPrng(Number(launchParam('seed', location.hash) ?? Date.now()) >>> 0);
+  const prng = createPrng(Number(launchParam('seed', safeHash) ?? Date.now()) >>> 0);
   const random = prng.random;
 
   const core = createRendererCore(env);
@@ -986,8 +987,10 @@ export function createGame(env) {
   });
 
   // ---- frame loop & bootstrap ----------------------------------------------------
+  const canGoBack = () => { try { return (history?.length ?? 0) > 1; } catch { return false; } };
+  const goBack = () => { try { history?.back?.(); } catch {} };
   $('best').textContent = g.best === null ? '—' : formatScore(g.best);
-  for (const line of document.querySelectorAll('.leave')) line.hidden = history.length <= 1;
+  for (const line of document.querySelectorAll('.leave')) line.hidden = !canGoBack();
 
   const _clock = new THREE.Clock();
   let _accumulator = 0;
@@ -1001,13 +1004,13 @@ export function createGame(env) {
     } else if (input.wasPressed('help') && g.state !== 'playing') {
       g.helpFrom = g.state;
       render.show('help');
-    } else if ((g.state === 'title' || g.state === 'over' || g.state === 'won') && input.wasPressed('pause') && history.length > 1) {
-      history.back();                                      // back to Game Vibes, which opened the game
+    } else if ((g.state === 'title' || g.state === 'over' || g.state === 'won') && input.wasPressed('pause') && canGoBack()) {
+      goBack();                                            // back to Game Vibes, which opened the game
     } else if (g.state === 'title' || g.state === 'over' || g.state === 'won') {
       if (input.wasPressed('action') || input.wasClicked(0)) startRound();
     } else if (g.state === 'paused') {
       if (input.wasPressed('pause')) render.show('playing');
-      else if (input.wasPressed('leave') && history.length > 1) history.back();   // back to Game Vibes, mid-round
+      else if (input.wasPressed('leave') && canGoBack()) goBack();   // back to Game Vibes, mid-round
     } else if (input.wasPressed('pause')) {
       render.show('paused');
     } else {
@@ -1102,25 +1105,32 @@ export function createGame(env) {
   };
 }
 
-// Browser entry point: auto-boot when loaded via <script type="module" src="./src/main.js">.
+// Safe host-API read: privacy-restricted or sandboxed frames can throw SecurityError on getter access.
+function safeHostGet(fn, fallback = null) {
+  try { return fn(); } catch { return fallback; }
+}
+
+// Browser entry point: auto-boot when loaded in a browser (bundled inline in index.html or via ES module).
 if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof THREE !== 'undefined') {
   createGame({
     window,
     document,
     THREE,
-    localStorage: window.localStorage,
-    location: window.location,
-    history: window.history,
-    get innerWidth() { return window.innerWidth; },
-    get innerHeight() { return window.innerHeight; },
-    get devicePixelRatio() { return window.devicePixelRatio; },
-    performance: window.performance,
-    AudioContext: globalThis.AudioContext ?? globalThis.webkitAudioContext,
+    localStorage: safeHostGet(() => window.localStorage, null),
+    location: safeHostGet(() => window.location, { hash: '' }),
+    history: safeHostGet(() => window.history, null),
+    get innerWidth() { return safeHostGet(() => window.innerWidth, 1280) || 1; },
+    get innerHeight() { return safeHostGet(() => window.innerHeight, 800) || 1; },
+    get devicePixelRatio() { return safeHostGet(() => window.devicePixelRatio, 1) || 1; },
+    performance: safeHostGet(() => window.performance, null) ?? { now: () => Date.now() },
+    AudioContext: safeHostGet(() => globalThis.AudioContext ?? globalThis.webkitAudioContext, null),
     addEventListener: window.addEventListener.bind(window),
     removeEventListener: window.removeEventListener.bind(window),
     setTimeout: globalThis.setTimeout.bind(globalThis),
     clearTimeout: globalThis.clearTimeout.bind(globalThis),
-    requestAnimationFrame: globalThis.requestAnimationFrame.bind(globalThis),
+    requestAnimationFrame: typeof globalThis.requestAnimationFrame === 'function'
+      ? globalThis.requestAnimationFrame.bind(globalThis)
+      : (cb => globalThis.setTimeout(cb, 16)),
     rand: Math.random,
   });
 }

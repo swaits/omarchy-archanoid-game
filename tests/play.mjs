@@ -6,18 +6,19 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { spawn, execFileSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
-const opt = { url: null, dir: repoRoot, rf1: false, rf2: false };
+const opt = { url: null, dir: repoRoot, rf1: false, rf2: false, greptile: false };
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--url') opt.url = args[++i];
   else if (args[i] === '--dir') opt.dir = path.resolve(args[++i]);
   else if (args[i] === '--rf1') opt.rf1 = true;
   else if (args[i] === '--rf2') opt.rf2 = true;
-  else if (args[i] === '--help' || args[i] === '-h') { console.log('Usage: node tests/play.mjs [--url <url>] [--dir <dir>] [--rf1] [--rf2]'); process.exit(0); }
+  else if (args[i] === '--greptile') opt.greptile = true;
+  else if (args[i] === '--help' || args[i] === '-h') { console.log('Usage: node tests/play.mjs [--url <url>] [--dir <dir>] [--rf1] [--rf2] [--greptile]'); process.exit(0); }
 
 }
 
@@ -387,6 +388,128 @@ async function rf2WarpCooldownTests() {
   }
 }
 
+async function greptileRegressionTests() {
+  // ---------- 28. Real file:// launch (self-contained index.html + ../three.min.js only) ----------
+  section('28. Real file:// launch (self-contained index.html, no src/ or styles.css)');
+  if (!opt.url && opt.dir === repoRoot) {
+    let buildCheckOk = false, buildCheckMsg = '';
+    try {
+      execFileSync(process.execPath, [path.join(repoRoot, 'scripts/build.mjs'), '--check'], { stdio: 'pipe' });
+      buildCheckOk = true;
+    } catch (e) {
+      buildCheckMsg = (e.stderr || e.stdout || e.message).toString().trim().split('\n')[0];
+    }
+    check('scripts/build.mjs --check confirms index.html is fresh', buildCheckOk, buildCheckMsg || 'exit 0');
+  }
+
+  const threePath = findThree(opt.dir);
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'archanoid-file-'));
+  try {
+    const gameDir = path.join(tmpDir, 'archanoid');
+    fs.mkdirSync(gameDir, { recursive: true });
+    fs.copyFileSync(threePath, path.join(tmpDir, 'three.min.js'));
+    fs.copyFileSync(path.join(opt.dir, 'index.html'), path.join(gameDir, 'index.html'));
+    const fileUrl = pathToFileURL(path.join(gameDir, 'index.html')).href;
+
+    const errBefore = consoleErrors.length + pageErrors.length;
+    await navigate(fileUrl);
+    let booted = false;
+    try { await waitFor(`typeof window.__ARCHANOID__ !== 'undefined' && !!document.querySelector('canvas')`, 5000, 'file:// game ready'); booted = true; } catch {}
+
+    const titleState = booted ? await evaluate(`(() => {
+      const a = window.__ARCHANOID__;
+      const title = document.getElementById('title');
+      return {
+        proto: location.protocol,
+        screen: a.screen,
+        bricks: a.bricksRemaining,
+        titleVisible: title.classList.contains('show') && getComputedStyle(title).display === 'grid',
+        bodyOverflow: getComputedStyle(document.body).overflow,
+      };
+    })()`) : { proto: 'file:', screen: 'not-booted', bricks: 0, titleVisible: false, bodyOverflow: '' };
+    check('file:// boots to title with inlined CSS and loaded bricks',
+      booted && titleState.proto === 'file:' && titleState.screen === 'title' && titleState.bricks > 0 && titleState.titleVisible && titleState.bodyOverflow === 'hidden',
+      JSON.stringify(titleState));
+
+    let startedOk = false, launchedOk = false, steppedOk = false, stepDetail = '';
+    if (booted) {
+      await press('Space');
+      try { await waitFor(`window.__ARCHANOID__.screen === 'playing'`, 3000, 'file:// Space starts stage 1'); startedOk = true; } catch {}
+      const s1 = await evaluate(`({ screen: window.__ARCHANOID__.screen, stage: window.__ARCHANOID__.stage, docked: window.__ARCHANOID__.balls[0]?.docked })`);
+      startedOk = startedOk && s1.screen === 'playing' && s1.stage === 1 && s1.docked === true;
+
+      const r = await canvasRect();
+      await mouseClick(r.left + r.width / 2, r.top + r.height / 2);
+      try { await waitFor(`window.__ARCHANOID__.balls[0]?.docked === false`, 3000, 'file:// click launches ball'); launchedOk = true; } catch {}
+
+      const stepRes = await evaluate(`(() => {
+        const a = window.__ARCHANOID__;
+        const before = a.balls[0] ? { x: a.balls[0].x, y: a.balls[0].y } : null;
+        a.stepSim(0.5);
+        const after = a.balls[0] ? { x: a.balls[0].x, y: a.balls[0].y } : null;
+        const moved = !!(before && after && Math.hypot(after.x - before.x, after.y - before.y) > 0.5);
+        return { screen: a.screen, stage: a.stage, moved, balls: a.balls.length };
+      })()`);
+      steppedOk = stepRes.screen === 'playing' && stepRes.stage === 1 && stepRes.moved;
+      stepDetail = JSON.stringify(stepRes);
+    }
+    check('file:// Space starts Stage 1 with docked ball', startedOk, booted ? 'stage 1' : 'never booted');
+    check('file:// click launches ball cleanly', launchedOk, booted ? 'launched' : 'never booted');
+    check('file:// gameplay steps cleanly after launch', steppedOk, stepDetail || 'never booted');
+    const errAfter = consoleErrors.length + pageErrors.length;
+    check('file:// produces 0 console errors and 0 page errors', errAfter === errBefore,
+      errAfter === errBefore ? '0 errors' : `added ${errAfter - errBefore}: ${[...consoleErrors, ...pageErrors].slice(errBefore, errBefore + 3).join(' | ')}`);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  // ---------- 29. Blocked window.localStorage getter (SecurityError) ----------
+  section('29. Blocked window.localStorage getter (SecurityError)');
+  const { identifier } = await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new DOMException('Blocked', 'SecurityError'); } });`,
+  }, sessionId);
+  try {
+    const errBefore = consoleErrors.length + pageErrors.length;
+    await navigateFresh(`${baseUrl}#seed=29`);
+    let booted = false;
+    try { await waitFor(`typeof window.__ARCHANOID__ !== 'undefined' && !!document.querySelector('canvas')`, 5000, 'blocked-storage game ready'); booted = true; } catch {}
+
+    const storageBlocked = await evaluate(`(() => { try { void window.localStorage; return 'allowed'; } catch (e) { return e.name; } })()`);
+    check('window.localStorage getter actually throws SecurityError in test page', storageBlocked === 'SecurityError', `got=${storageBlocked}`);
+
+    const bootState = booted ? await evaluate(`({ screen: window.__ARCHANOID__.screen, bricks: window.__ARCHANOID__.bricksRemaining, rawMouse: window.__ARCHANOID__.rawMouse })`) : null;
+    check('boots cleanly to title when window.localStorage throws SecurityError',
+      booted && bootState.screen === 'title' && bootState.bricks > 0,
+      bootState ? JSON.stringify(bootState) : 'never booted');
+
+    let startedOk = false, togglesOk = false, toggleDetail = '', launchedOk = false;
+    if (booted) {
+      await press('Space');
+      try { await waitFor(`window.__ARCHANOID__.screen === 'playing'`, 3000, 'blocked-storage Space starts stage 1'); startedOk = true; } catch {}
+      const rawBefore = await evaluate(`window.__ARCHANOID__.rawMouse`);
+      await press('KeyM'); // mute toggle (writes saved 'muted')
+      await press('KeyG'); // mouse lock toggle (writes saved 'pointerLock')
+      const rawAfter = await evaluate(`window.__ARCHANOID__.rawMouse`);
+      await press('KeyG'); // restore
+      const rawRestored = await evaluate(`window.__ARCHANOID__.rawMouse`);
+      togglesOk = rawAfter === !rawBefore && rawRestored === rawBefore;
+      toggleDetail = `rawMouse: ${rawBefore} -> ${rawAfter} -> ${rawRestored}`;
+
+      const r = await canvasRect();
+      await mouseClick(r.left + r.width / 2, r.top + r.height / 2);
+      try { await waitFor(`window.__ARCHANOID__.balls[0]?.docked === false`, 3000, 'blocked-storage click launches ball'); launchedOk = true; } catch {}
+    }
+    check('blocked-storage Space starts Stage 1', startedOk, booted ? 'playing' : 'never booted');
+    check('blocked-storage mute (M) and pointerLock (G) toggles work without throwing', togglesOk, toggleDetail || 'never booted');
+    check('blocked-storage click launches ball cleanly', launchedOk, booted ? 'launched' : 'never booted');
+    const errAfter = consoleErrors.length + pageErrors.length;
+    check('blocked-storage produces 0 console errors and 0 page errors', errAfter === errBefore,
+      errAfter === errBefore ? '0 errors' : `added ${errAfter - errBefore}: ${[...consoleErrors, ...pageErrors].slice(errBefore, errBefore + 3).join(' | ')}`);
+  } finally {
+    await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier }, sessionId).catch(() => {});
+  }
+}
+
 try {
   if (!baseUrl) {
     const started = await startServer(opt.dir);
@@ -437,6 +560,11 @@ try {
     await rf2WarpCooldownTests();
     exitCode = failed === 0 ? 0 : 1;
     throw { __stop: true };                             // targeted run: skip the rest of the suite
+  }
+  if (opt.greptile) {
+    await greptileRegressionTests();
+    exitCode = failed === 0 ? 0 : 1;
+    throw { __stop: true };
   }
 
   // ---------- 1+3. start, mouse sweep, cursor, lag ----------
@@ -1406,6 +1534,9 @@ try {
       `distinct=${distinct}/${vals.length} range=${vals[0]}..${vals[vals.length - 1]} minDelta=${minDelta} maxDelta=${maxDelta}`);
   }
   console.log(`  REACH measured: LMB/MMB/RMB 14-frame rAF scaleX smoothness OK (${['l', 'm', 'r'].map(k => `${k}:maxΔ=${Math.max(...smooth.samples[k].slice(1).map((v, i) => +(v - smooth.samples[k][i]).toFixed(5)))}`).join(' ')})`);
+
+  // ---------- 28 + 29. file:// launch & blocked localStorage regressions ----------
+  await greptileRegressionTests();
 
   // ---------- 9. reach: 50 seeded runs ----------
   section('9. Reach: 50 seeded deterministic runs (#seed=1..50)');

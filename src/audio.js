@@ -7,7 +7,11 @@ export function createAudio({ AudioContext: AudioCtor, saved, rand = Math.random
   let _muted = saved.get('muted', false) === true;
 
   function unlock() {
-    try { _audio ??= new AudioCtor(); _audio.resume(); } catch {}
+    if (!AudioCtor) return;
+    try {
+      _audio ??= new AudioCtor();
+      _audio.resume?.()?.catch?.(() => {});
+    } catch {}
   }
 
   function sound(freq = 440, seconds = 0.1, type = 'square', slideTo = freq, volume = 0.15) {

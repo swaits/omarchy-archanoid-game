@@ -35,12 +35,12 @@ export function createInput({ env, canvas, camera, world, saved, g, onPause, onU
   const wasClicked = (button = 0) => (_inStep ? _stepClicks : _clicks).has(button);
   const _recordClick = button => { _clicks.add(button); _stepClicks.add(button); };
 
-  canvas.addEventListener('pointermove', event => pointer.set(event.clientX / env.innerWidth * 2 - 1, -(event.clientY / env.innerHeight) * 2 + 1));
+  canvas.addEventListener('pointermove', event => pointer.set(event.clientX / (env.innerWidth || 1) * 2 - 1, -(event.clientY / (env.innerHeight || 1)) * 2 + 1));
   // A mouse's pointerdown fires only when its first button goes down, so mouse buttons are recorded by
   // mousedown (once per button); touch and pen pointers keep the single-pointer path here.
   canvas.addEventListener('pointerdown', event => { if (event.pointerType !== 'mouse') _recordClick(event.button); onUnlockSound(); });
   canvas.addEventListener('contextmenu', event => event.preventDefault());
-  document.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); });  // a clicked button must not keep focus for Space
+  document.addEventListener('mousedown', event => { if (event.target?.closest?.('button')) event.preventDefault(); });  // a clicked button must not keep focus for Space
 
   function pick(objects) {
     _raycaster.setFromCamera(pointer, camera);
@@ -122,7 +122,8 @@ export function createInput({ env, canvas, camera, world, saved, g, onPause, onU
     const t = clamp((clientX - r.left - r.width * POINTER_MARGIN) / span, 0, 1);
     return -paddleMaxX(world) + 2 * paddleMaxX(world) * t;
   }
-  const locked = () => document.pointerLockElement === canvas;
+  const locked = () => { try { return document.pointerLockElement === canvas; } catch { return false; } };
+  const safeExitPointerLock = () => { try { document.exitPointerLock?.()?.catch?.(() => {}); } catch {} };
 
   env.addEventListener('pointermove', event => {
     if (g.state !== 'playing') return;
@@ -172,10 +173,11 @@ export function createInput({ env, canvas, camera, world, saved, g, onPause, onU
   // Mouse Lock: a mouse click that starts or plays a round captures the cursor, so it never drifts to a screen edge
   canvas.addEventListener('pointerdown', event => {
     if (!rawMouse || !['playing', 'title', 'over', 'won'].includes(g.state) || locked() || event.pointerType !== 'mouse') return;
+    const fallbackLock = () => { try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch {} };
     try {
-      const p = canvas.requestPointerLock({ unadjustedMovement: true });
-      p?.catch?.(() => { try { canvas.requestPointerLock()?.catch?.(() => {}); } catch {} });
-    } catch {}
+      const p = canvas.requestPointerLock?.({ unadjustedMovement: true });
+      p?.catch?.(fallbackLock);
+    } catch { fallbackLock(); }
   });
 
   // Mouse buttons: mousedown/mouseup fire for every button, unlike pointerdown/pointerup which only fire
@@ -219,7 +221,7 @@ export function createInput({ env, canvas, camera, world, saved, g, onPause, onU
     rawMouse = on;
     saved.set('pointerLock', on);
     $('raw-toggle').textContent = `Mouse Lock (keeps cursor in game): ${on ? 'On' : 'Off'}`;
-    if (!on && locked()) { _rawExiting = true; document.exitPointerLock(); }
+    if (!on && locked()) { _rawExiting = true; safeExitPointerLock(); }
   }
   for (const type of ['pointerdown', 'mousedown', 'click']) $('raw-toggle').addEventListener(type, event => {
     event.stopPropagation();
@@ -228,7 +230,7 @@ export function createInput({ env, canvas, camera, world, saved, g, onPause, onU
   env.addEventListener('keydown', event => { if (event.code === 'KeyG' && !event.repeat) setRawMouse(!rawMouse); });
 
   function exitPointerLockIfNotPlaying() {
-    if (g.state !== 'playing' && locked()) { _rawExiting = true; document.exitPointerLock(); }
+    if (g.state !== 'playing' && locked()) { _rawExiting = true; safeExitPointerLock(); }
   }
 
   function resetClean() {

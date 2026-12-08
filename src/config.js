@@ -31,16 +31,28 @@ export function cssColor(THREE, c) {
 }
 
 // #seed=1 replays the same round. A #palette= theme is ignored: there is one dark arcade design.
-export function launchParam(name, hash = (typeof location !== 'undefined' ? location.hash : '')) {
-  return new URLSearchParams(hash.slice(1)).get(name);
+export function launchParam(name, hash) {
+  try {
+    const h = hash !== undefined ? hash : (typeof location !== 'undefined' ? location.hash : '');
+    return new URLSearchParams(String(h ?? '').slice(1)).get(name);
+  } catch { return null; }
 }
 
-// Saved data. Storage can fail or hold junk; the game must still run.
+// Saved data. Storage can be blocked, null, or hold junk; the game must still run.
 export function createSaved(storage) {
   return {
-    get(key, fallback) { try { const v = JSON.parse(storage.getItem(`omarchy-game:${NAME}:${key}`)); return v ?? fallback; } catch { return fallback; } },
-    set(key, value) { try { storage.setItem(`omarchy-game:${NAME}:${key}`, JSON.stringify(value)); } catch {} },
-    remove(key) { try { storage.removeItem(`omarchy-game:${NAME}:${key}`); } catch {} },
+    get(key, fallback) {
+      if (!storage) return fallback;
+      try { const v = JSON.parse(storage.getItem(`omarchy-game:${NAME}:${key}`)); return v ?? fallback; } catch { return fallback; }
+    },
+    set(key, value) {
+      if (!storage) return;
+      try { storage.setItem(`omarchy-game:${NAME}:${key}`, JSON.stringify(value)); } catch {}
+    },
+    remove(key) {
+      if (!storage) return;
+      try { storage.removeItem(`omarchy-game:${NAME}:${key}`); } catch {}
+    },
   };
 }
 

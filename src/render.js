@@ -41,12 +41,16 @@ export function createRendererCore(env) {
   } catch (error) {
     for (const screen of document.querySelectorAll('.screen, #hud')) screen.remove();
     document.body.insertAdjacentHTML('beforeend', '<div class="screen show"><div><h1>NO 3D</h1><p>This game needs WebGL, and the browser could not start it on this computer.</p><p class="dim"></p></div></div>');
-    document.querySelector('.screen .dim').textContent = error.message;
+    const dim = document.querySelector('.screen .dim');
+    if (dim) dim.textContent = error?.message ?? String(error);
     throw error;
   }
 
   // HiDPI past 1.5x (1.25x on big screens) costs fill rate the eye can't see
-  const pixelRatio = () => Math.min(env.devicePixelRatio, env.innerWidth * env.devicePixelRatio > 2600 ? 1.25 : 1.5);
+  const pixelRatio = () => {
+    const dpr = env.devicePixelRatio > 0 ? env.devicePixelRatio : 1;
+    return Math.min(dpr, env.innerWidth * dpr > 2600 ? 1.25 : 1.5);
+  };
   renderer.setPixelRatio(pixelRatio());
   renderer.setSize(env.innerWidth, env.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -57,7 +61,7 @@ export function createRendererCore(env) {
   scene.background = new THREE.Color(PALETTE.background);
   scene.fog = new THREE.Fog(PALETTE.background, 30, 70);
 
-  const camera = new THREE.PerspectiveCamera(42, env.innerWidth / env.innerHeight, 0.1, 200);
+  const camera = new THREE.PerspectiveCamera(42, (env.innerWidth || 1) / (env.innerHeight || 1), 0.1, 200);
 
   // Lit this way, a MeshStandardMaterial shows close to its PALETTE colour.
   scene.add(new THREE.HemisphereLight('#ffffff', PALETTE.background, 0.9));
@@ -90,7 +94,7 @@ export function createRendererCore(env) {
 
   let onResize = null;
   env.addEventListener('resize', () => {
-    camera.aspect = env.innerWidth / env.innerHeight;
+    camera.aspect = (env.innerWidth || 1) / (env.innerHeight || 1);
     camera.updateProjectionMatrix();
     renderer.setSize(env.innerWidth, env.innerHeight);
     if (typeof onResize === 'function') onResize();
@@ -130,7 +134,8 @@ export function createRender({ env, core, world, vfx, input, capsules, missiles,
   function canvasTex(w, h, paint) {
     const c = document.createElement('canvas');
     c.width = w; c.height = h;
-    paint(c.getContext('2d'), w, h);
+    const ctx = c.getContext('2d');
+    if (ctx) paint(ctx, w, h);
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 4;
@@ -325,11 +330,13 @@ export function createRender({ env, core, world, vfx, input, capsules, missiles,
     const el = typeof id === 'string' ? $(id) : id;
     if (!el?.animate) return;
     const c = css(color);
-    el.animate([
-      { transform: 'scale(1)', boxShadow: `0 0 0 0 ${c}00`, backgroundColor: `${c}00` },
-      { transform: 'scale(1.12)', boxShadow: `0 0 26px 6px ${c}`, backgroundColor: `${c}77`, offset: 0.22 },
-      { transform: 'scale(1)', boxShadow: `0 0 0 0 ${c}00`, backgroundColor: `${c}00` },
-    ], { duration: 750, easing: 'ease-out' });
+    try {
+      el.animate([
+        { transform: 'scale(1)', boxShadow: `0 0 0 0 ${c}00`, backgroundColor: `${c}00` },
+        { transform: 'scale(1.12)', boxShadow: `0 0 26px 6px ${c}`, backgroundColor: `${c}77`, offset: 0.22 },
+        { transform: 'scale(1)', boxShadow: `0 0 0 0 ${c}00`, backgroundColor: `${c}00` },
+      ], { duration: 750, easing: 'ease-out' });
+    } catch {}
   }
 
   function drawPopups(dt) {
