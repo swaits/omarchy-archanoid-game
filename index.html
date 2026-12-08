@@ -50,7 +50,7 @@
   svg.mouse .lobe { fill: transparent; }
   svg.mouse.l .lobe.l, svg.mouse.r .lobe.r { fill: color-mix(in srgb, var(--pc, var(--accent)) 35%, transparent); }
   .act.on svg.mouse.l .lobe.l, .act.on svg.mouse.r .lobe.r { fill: var(--pc); }
-  .act.hot svg.mouse { filter: drop-shadow(0 0 5px var(--pc)); }
+  .act.hot svg.mouse, .act.on svg.mouse { filter: drop-shadow(0 0 5px var(--pc)); }
   .screen svg.mouse { display: inline-block; vertical-align: middle; width: 14px; height: 19px; margin: -4px 5px 0 0; --pc: var(--accent); }
   .screen svg.mouse .lobe.l, .screen svg.mouse .lobe.r { fill: transparent; }
   .screen svg.mouse.l .lobe.l, .screen svg.mouse.r .lobe.r { fill: var(--pc); }
@@ -63,7 +63,26 @@
   .act span { white-space: nowrap; overflow: hidden; letter-spacing: 1px; font-size: 12px; }
   .act kbd { min-width: 18px; padding: 0 3px; opacity: 0.7; }
   .act u { grid-column: 1 / 4; height: 3px; }
-  #act-l { --pc: var(--accent); } #act-l.laser { --pc: var(--red); } #act-r { --pc: var(--cyan); }
+  #act-l, #act-m, #act-r { --pc: var(--accent); border-radius: 6px; }
+  svg.mouse.m .wheel { fill: color-mix(in srgb, var(--pc, var(--accent)) 60%, var(--foreground)); }
+  .act.on svg.mouse.m .wheel { fill: var(--pc); stroke: var(--pc); stroke-width: 2; }
+  .screen svg.mouse.m .wheel { fill: var(--green); stroke: var(--green); stroke-width: 2; }
+  #score, #mode, #combo { display: inline-block; }
+  #combo-meter { --pc: var(--cyan); box-sizing: border-box; height: 38px; margin-top: 2px; padding: 0 6px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--pc) 50%, transparent); }
+  #combo-meter u { display: block; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--pc) 22%, transparent); overflow: hidden; text-decoration: none; }
+  #combo-meter s { display: block; height: 100%; background: var(--pc); transform-origin: left; transform: scaleX(0); text-decoration: none; }
+  #combo-meter #mode { color: var(--pc); font-size: 16px; }
+  #combo-meter.t2 { --pc: var(--green); } #combo-meter.t3 { --pc: var(--orange); }
+  #combo-meter.fever { --pc: var(--yellow); box-shadow: 0 0 14px color-mix(in srgb, var(--yellow) 60%, transparent); }
+  #combo-meter.fever s { background: linear-gradient(90deg, var(--yellow), var(--orange), var(--magenta), var(--cyan), var(--yellow)); background-size: 200% 100%; animation: shimmer .6s linear infinite; }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+  #banner.syn b, #banner.syn small { color: var(--yellow); }
+  .pill.syn i { color: var(--pc); }
+  body.narrow #combo-meter { height: 28px; padding: 0 4px; }
+  body.narrow #combo-meter #mode { font-size: 12px; }
+  body.narrow #btn-key { grid-template-columns: 1fr 1fr 1fr !important; column-gap: 6px !important; }
+  body.narrow .act span { font-size: 9px; letter-spacing: 0; }
+  body.narrow .act kbd { display: none; }
   /* narrow screens: a compact dock above and below the arena */
   body.narrow .wing { width: auto; left: 8px !important; right: 8px !important; }
   body.narrow #wing-l { flex-direction: row; gap: 6px; }
@@ -106,6 +125,7 @@
   .pop { position: absolute; left: 0; top: 0; font-size: 20px; white-space: nowrap; color: var(--pc); will-change: transform, opacity; }
   .pop.big { font-size: 30px; letter-spacing: 3px; }
   .pop[hidden] { display: none; }
+  body.narrow .pop.big { font-size: 16px; letter-spacing: 1px; }
   [data-mode="dark"] .wing span { text-shadow: 0 0 6px color-mix(in srgb, var(--accent) 55%, transparent); }
   [data-mode="dark"] .wing .lbl { text-shadow: 0 0 8px currentColor; }
   [data-mode="dark"] svg.px { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 80%, transparent)) drop-shadow(0 3px 0 color-mix(in srgb, var(--accent) 35%, var(--background))); }
@@ -125,7 +145,7 @@
     <div class="row"><span><i class="lbl up">1UP</i><span id="score">0</span></span><span><i class="lbl">HI</i><span id="best">—</span></span></div>
     <div class="row"><i class="lbl">STAGE</i><span id="stage">1</span></div>
     <div class="row"><span><i class="lbl">BALLS</i><span id="lives">3</span></span><span id="pips"></span></div>
-    <div class="row"><span><i class="lbl">MULT</i><span id="mode">×1</span></span><span id="combo" class="dim"></span></div>
+    <div id="combo-meter"><div class="row"><span><i class="lbl">COMBO</i><span id="combo">0 HIT</span></span><span id="mode">×1</span></div><u><s></s></u></div>
     <div id="bosshp" class="row" hidden><i class="lbl up">BOSS</i><u><s></s></u></div>
   </div>
   <div id="powers" class="card"><div class="cap lbl">POWER-UP STACK</div><div id="no-stack" class="dim">NO ACTIVE STACK</div></div>
@@ -133,8 +153,9 @@
 <div id="actions" class="wing">
   <div id="btn-key" class="card">
     <div class="cap lbl">BUTTONS</div>
-    <div class="act" id="act-l" title="Left Click (or Z)"><svg class="mouse l" viewBox="0 0 22 30" width="22" height="30" aria-hidden="true"><path class="lobe l" d="M11 12H2.6V11A8.4 8.4 0 0 1 11 2.6Z"/><path class="lobe r" d="M11 12H19.4V11A8.4 8.4 0 0 0 11 2.6Z"/><rect class="shell" x="2" y="2" width="18" height="26" rx="9"/><path class="seam" d="M11 2V12M2 12H20"/><rect class="wheel" x="9.9" y="4.6" width="2.2" height="4.6" rx="1.1"/></svg><span>LAUNCH</span><kbd>Z</kbd><u><s></s></u></div>
-    <div class="act" id="act-r" title="Right Click (or X)"><svg class="mouse r" viewBox="0 0 22 30" width="22" height="30" aria-hidden="true"><path class="lobe l" d="M11 12H2.6V11A8.4 8.4 0 0 1 11 2.6Z"/><path class="lobe r" d="M11 12H19.4V11A8.4 8.4 0 0 0 11 2.6Z"/><rect class="shell" x="2" y="2" width="18" height="26" rx="9"/><path class="seam" d="M11 2V12M2 12H20"/><rect class="wheel" x="9.9" y="4.6" width="2.2" height="4.6" rx="1.1"/></svg><span>POWER WAVE</span><kbd>X</kbd><u><s></s></u></div>
+    <div class="act" id="act-l" title="Left Click (or Z)"><svg class="mouse l" viewBox="0 0 22 30" width="22" height="30" aria-hidden="true"><path class="lobe l" d="M11 12H2.6V11A8.4 8.4 0 0 1 11 2.6Z"/><path class="lobe r" d="M11 12H19.4V11A8.4 8.4 0 0 0 11 2.6Z"/><rect class="shell" x="2" y="2" width="18" height="26" rx="9"/><path class="seam" d="M11 2V12M2 12H20"/><rect class="wheel" x="9.9" y="4.6" width="2.2" height="4.6" rx="1.1"/></svg><span></span><kbd>Z</kbd><u><s></s></u></div>
+    <div class="act" id="act-m" title="Middle Click (or C)"><svg class="mouse m" viewBox="0 0 22 30" width="22" height="30" aria-hidden="true"><path class="lobe l" d="M11 12H2.6V11A8.4 8.4 0 0 1 11 2.6Z"/><path class="lobe r" d="M11 12H19.4V11A8.4 8.4 0 0 0 11 2.6Z"/><rect class="shell" x="2" y="2" width="18" height="26" rx="9"/><path class="seam" d="M11 2V12M2 12H20"/><rect class="wheel" x="9.9" y="4.6" width="2.2" height="4.6" rx="1.1"/></svg><span></span><kbd>C</kbd><u><s></s></u></div>
+    <div class="act" id="act-r" title="Right Click (or X)"><svg class="mouse r" viewBox="0 0 22 30" width="22" height="30" aria-hidden="true"><path class="lobe l" d="M11 12H2.6V11A8.4 8.4 0 0 1 11 2.6Z"/><path class="lobe r" d="M11 12H19.4V11A8.4 8.4 0 0 0 11 2.6Z"/><rect class="shell" x="2" y="2" width="18" height="26" rx="9"/><path class="seam" d="M11 2V12M2 12H20"/><rect class="wheel" x="9.9" y="4.6" width="2.2" height="4.6" rx="1.1"/></svg><span></span><kbd>X</kbd><u><s></s></u></div>
   </div>
 </div>
 <div id="pops"></div>
@@ -143,8 +164,9 @@
 <div id="title" class="screen show"><div>
   <h1>ARCHANOID</h1>
   <p>Break every brick. Keep the ball in play with your paddle.</p>
-  <p><span class="key">Mouse</span> moves the paddle · <span class="key"><svg class="mouse l" viewBox="0 0 22 30" width="22" height="30" aria-hidden="true"><path class="lobe l" d="M11 12H2.6V11A8.4 8.4 0 0 1 11 2.6Z"/><path class="lobe r" d="M11 12H19.4V11A8.4 8.4 0 0 0 11 2.6Z"/><rect class="shell" x="2" y="2" width="18" height="26" rx="9"/><path class="seam" d="M11 2V12M2 12H20"/><rect class="wheel" x="9.9" y="4.6" width="2.2" height="4.6" rx="1.1"/></svg>Left Click / Z</span> launch &amp; laser · <span class="key"><svg class="mouse r" viewBox="0 0 22 30" width="22" height="30" aria-hidden="true"><path class="lobe l" d="M11 12H2.6V11A8.4 8.4 0 0 1 11 2.6Z"/><path class="lobe r" d="M11 12H19.4V11A8.4 8.4 0 0 0 11 2.6Z"/><rect class="shell" x="2" y="2" width="18" height="26" rx="9"/><path class="seam" d="M11 2V12M2 12H20"/><rect class="wheel" x="9.9" y="4.6" width="2.2" height="4.6" rx="1.1"/></svg>Right Click / X</span> power wave</p>
-  <p class="dim">Capsules fall straight down: chase the good ones, dodge <span class="key">D</span> (shrink) · <span class="key">F</span> is 2× score but a faster ball</p>
+  <p><span class="key">Mouse</span> moves the paddle · <span class="key"><svg class="mouse l" viewBox="0 0 22 30" width="22" height="30" aria-hidden="true"><path class="lobe l" d="M11 12H2.6V11A8.4 8.4 0 0 1 11 2.6Z"/><path class="lobe r" d="M11 12H19.4V11A8.4 8.4 0 0 0 11 2.6Z"/><rect class="shell" x="2" y="2" width="18" height="26" rx="9"/><path class="seam" d="M11 2V12M2 12H20"/><rect class="wheel" x="9.9" y="4.6" width="2.2" height="4.6" rx="1.1"/></svg>Left Click / Z</span> launch &amp; weapons</p>
+  <p>Catch superpowers to arm <span class="key"><svg class="mouse m" viewBox="0 0 22 30" width="22" height="30" aria-hidden="true"><path class="lobe l" d="M11 12H2.6V11A8.4 8.4 0 0 1 11 2.6Z"/><path class="lobe r" d="M11 12H19.4V11A8.4 8.4 0 0 0 11 2.6Z"/><rect class="shell" x="2" y="2" width="18" height="26" rx="9"/><path class="seam" d="M11 2V12M2 12H20"/><rect class="wheel" x="9.9" y="4.6" width="2.2" height="4.6" rx="1.1"/></svg>Middle Click / C</span> (arena) and <span class="key"><svg class="mouse r" viewBox="0 0 22 30" width="22" height="30" aria-hidden="true"><path class="lobe l" d="M11 12H2.6V11A8.4 8.4 0 0 1 11 2.6Z"/><path class="lobe r" d="M11 12H19.4V11A8.4 8.4 0 0 0 11 2.6Z"/><rect class="shell" x="2" y="2" width="18" height="26" rx="9"/><path class="seam" d="M11 2V12M2 12H20"/><rect class="wheel" x="9.9" y="4.6" width="2.2" height="4.6" rx="1.1"/></svg>Right Click / X</span> (ball)</p>
+  <p class="dim">Pickups fall straight down: grab the bright ones, dodge the dark spiked ones · gold stars are 2× score with a faster ball</p>
   <p class="dim">Click or Space to start · H for all controls</p>
   <p id="continue" class="key"></p>
   <button id="new-run-title" class="new-run" type="button" hidden>New Run</button>
@@ -170,8 +192,9 @@
   <h1>CONTROLS</h1>
   <table>
     <tr><td class="key">Mouse / Trackpad</td><td>Move the paddle (two-finger swipe works too)</td></tr>
-    <tr><td class="key"><svg class="mouse l" viewBox="0 0 22 30" width="22" height="30" aria-hidden="true"><path class="lobe l" d="M11 12H2.6V11A8.4 8.4 0 0 1 11 2.6Z"/><path class="lobe r" d="M11 12H19.4V11A8.4 8.4 0 0 0 11 2.6Z"/><rect class="shell" x="2" y="2" width="18" height="26" rx="9"/><path class="seam" d="M11 2V12M2 12H20"/><rect class="wheel" x="9.9" y="4.6" width="2.2" height="4.6" rx="1.1"/></svg>Left Click / Z / Space</td><td>Launch the ball · with Laser (L): click to fire, hold for rapid fire · with Catch (C): the ball sticks to the paddle, click to launch it</td></tr>
-    <tr><td class="key"><svg class="mouse r" viewBox="0 0 22 30" width="22" height="30" aria-hidden="true"><path class="lobe l" d="M11 12H2.6V11A8.4 8.4 0 0 1 11 2.6Z"/><path class="lobe r" d="M11 12H19.4V11A8.4 8.4 0 0 0 11 2.6Z"/><rect class="shell" x="2" y="2" width="18" height="26" rx="9"/><path class="seam" d="M11 2V12M2 12H20"/><rect class="wheel" x="9.9" y="4.6" width="2.2" height="4.6" rx="1.1"/></svg>Right Click / X</td><td>Power Wave: instant shockwave that blasts nearby balls back up, overcharged (+1 damage, +150) · recharges in 4s</td></tr>
+    <tr><td class="key"><svg class="mouse l" viewBox="0 0 22 30" width="22" height="30" aria-hidden="true"><path class="lobe l" d="M11 12H2.6V11A8.4 8.4 0 0 1 11 2.6Z"/><path class="lobe r" d="M11 12H19.4V11A8.4 8.4 0 0 0 11 2.6Z"/><rect class="shell" x="2" y="2" width="18" height="26" rx="9"/><path class="seam" d="M11 2V12M2 12H20"/><rect class="wheel" x="9.9" y="4.6" width="2.2" height="4.6" rx="1.1"/></svg>Left Click / Z / Space</td><td>Launch the ball · fire the weapon you caught (laser, homing missiles, scatter cannon; hold for rapid fire) · empty until you catch one</td></tr>
+    <tr><td class="key"><svg class="mouse m" viewBox="0 0 22 30" width="22" height="30" aria-hidden="true"><path class="lobe l" d="M11 12H2.6V11A8.4 8.4 0 0 1 11 2.6Z"/><path class="lobe r" d="M11 12H19.4V11A8.4 8.4 0 0 0 11 2.6Z"/><rect class="shell" x="2" y="2" width="18" height="26" rx="9"/><path class="seam" d="M11 2V12M2 12H20"/><rect class="wheel" x="9.9" y="4.6" width="2.2" height="4.6" rx="1.1"/></svg>Middle Click / C</td><td>Arena superpower you caught: Lightning Storm, Chrono Freeze or Shield Barrier · instant, then recharges</td></tr>
+    <tr><td class="key"><svg class="mouse r" viewBox="0 0 22 30" width="22" height="30" aria-hidden="true"><path class="lobe l" d="M11 12H2.6V11A8.4 8.4 0 0 1 11 2.6Z"/><path class="lobe r" d="M11 12H19.4V11A8.4 8.4 0 0 0 11 2.6Z"/><rect class="shell" x="2" y="2" width="18" height="26" rx="9"/><path class="seam" d="M11 2V12M2 12H20"/><rect class="wheel" x="9.9" y="4.6" width="2.2" height="4.6" rx="1.1"/></svg>Right Click / X</td><td>Ball superpower you caught: Nova Detonate, Meteor Sawblade or Gravity Slam · instant, then recharges</td></tr>
     <tr><td class="key">G</td><td>Mouse Lock on or off (keeps the cursor in the game)</td></tr>
     <tr><td class="key">M</td><td>Sound on or off</td></tr>
     <tr><td class="key">Esc / P</td><td>Pause, resume</td></tr>
@@ -309,7 +332,7 @@ addEventListener('resize', () => {
 // frame for the screens, and once per simulation step inside update(), so a press is never lost or doubled.
 const ACTIONS = {
   left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
-  action: ['Space', 'Enter', 'KeyZ'], strike: ['KeyX'], pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash', 'KeyH'],
+  action: ['Space', 'Enter', 'KeyZ'], strike: ['KeyX'], arena: ['KeyC'], pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash', 'KeyH'],
 };
 const _held = new Set(), _pressed = new Set(), _stepPressed = new Set();
 let _inStep = false;
@@ -388,7 +411,7 @@ let _helpFrom = 'title';
 // =============================================================================
 const ARENA_HALF_W = 8, ARENA_HALF_H = 10.5, BALL_RADIUS = 0.3;
 const PADDLE_Y = -9, PADDLE_HALF_W = 1.3, PADDLE_HALF_H = 0.28;
-const BALL_SPEED = 10.5, BALL_SPEED_MAX = 13.5;        // rally tension climbs gently to this ceiling, never past it
+const BALL_SPEED = 12.2, BALL_SPEED_MAX = 15.4;        // rally tension climbs gently to this ceiling, never past it
 const MAX_BOUNCE = 62 * Math.PI / 180;                  // strike offset ±1 -> ±62° from straight up
 const MAX_ANGLE = 74 * Math.PI / 180;                   // after English, never flatter than this
 const ENGLISH = 0.12, ENGLISH_MAX = 0.3, MIN_VY = 0.25;  // spin per unit of paddle speed; caps as share of ball speed
@@ -398,24 +421,30 @@ const KEY_SPEED = 20, VEL_WINDOW_MS = 35, AUTO_LAUNCH = 3, START_LIVES = 3, MAX_
 const BRICK_W = 1.4, BRICK_H = 0.5, BRICK_GAP = 0.12, BRICK_TOP = ARENA_HALF_H - 2.2, BRICK_COLS = 10, BRICK_POOL = 100;
 const BARRIER_Y = PADDLE_Y - 1.05;
 const EXPAND = [1, 1.38, 1.72, 2.05];                   // paddle width per Expand tier
-const SLOW = [1, 0.62, 0.56, 0.5];                      // ball time scale per Chrono stack
-const LASER_COOLDOWN = [0, 0.34, 0.3, 0.13], LASER_SPEED = 26;
+const SLOW = [1, 0.52, 0.52, 0.52];                      // ball time scale per Chrono stack
+const LASER_SPEED = 26;
 
 // Brick kinds. hits: Infinity never breaks and doesn't count toward a clear. drop: capsule chance.
 const BRICK_TYPES = {
-  standard: { hits: 1, points: 50, drop: 0.055 },
-  armored: { hits: 2, points: 120, drop: 0.075 },
-  heavy: { hits: 3, points: 180, drop: 0.075 },
+  standard: { hits: 1, points: 50, drop: 0.10 },
+  armored: { hits: 2, points: 120, drop: 0.12 },
+  heavy: { hits: 3, points: 180, drop: 0.12 },
   gold: { hits: Infinity, points: 0, drop: 0 },
-  explosive: { hits: 1, points: 80, drop: 0.075, explode: true },
-  generator: { hits: 2, points: 250, drop: 0.075 },
-  regen: { hits: 3, points: 220, drop: 0.075, regen: true },
-  plate: { hits: 2, points: 150, drop: 0.075 },
-  boss: { hits: 30, points: 5000, drop: 0 },
+  explosive: { hits: 1, points: 80, drop: 0.12, explode: true },
+  generator: { hits: 2, points: 250, drop: 0.12 },
+  regen: { hits: 3, points: 220, drop: 0.12, regen: true },
+  prism: { hits: 1, points: 120, drop: 0.12, prism: true },   // bursts 3 piercing sparks: left, right and up
+  phase: { hits: 1, points: 100, drop: 0.12 },                // solid, then a ghost the ball passes through
+  gate: { hits: Infinity, points: 0, drop: 0 },               // a laser bar that opens and closes on a beat
+  plate: { hits: 2, points: 150, drop: 0.12 },
+  boss: { hits: 36, points: 5000, drop: 0 },
 };
-const BRICK_LEGEND = { s: 'standard', a: 'armored', A: 'heavy', g: 'gold', x: 'explosive', c: 'generator', r: 'regen' };
+const BRICK_LEGEND = { s: 'standard', a: 'armored', A: 'heavy', g: 'gold', x: 'explosive', c: 'generator', r: 'regen', p: 'prism', h: 'phase' };
+const PULSE = 3.5;                                      // phase tiles and laser gates flip on this beat
 // One string per row, top row first, BRICK_COLS characters; '.' is empty.
-// rails: rows that glide; portals: [ax, ay, bx, by]; bumpers: [x, y]; boss: the Monolith.
+// rails: rows that glide; portals: [ax, ay, bx, by] (pair 0 cyan, pair 1 magenta); bumpers: [x, y];
+// gates: [x, y, halfWidth, beat]; well: [x, y]; orbit: a brick ring round an explosive core; boss: { hp, plates, fire }.
+// Gold never encloses a breakable brick: every brick is reachable from the open floor.
 const STAGES = [
   { name: 'LAUNCH BAY', hint: 'Where the ball sits on the paddle aims it · explosive bricks chain', rows: [
     'ssssssssss',
@@ -427,10 +456,10 @@ const STAGES = [
   ] },
   { name: 'ARMORED BASTION', hint: 'Armor takes 2–3 hits · gold deflectors never break', rows: [
     'aaaAaaAaaa',
-    'g.ssxxss.g',
-    'a.ssssss.a',
-    'g.ss..ss.g',
-    'aassggssaa',
+    '..ssxxss..',
+    'g.ssssss.g',
+    '..ss..ss..',
+    'aass..ssaa',
     'ss......ss',
   ] },
   { name: 'SHIFTING RAILS', hint: 'Brick rows patrol on rails · time your shots', rails: [{ row: 2, speed: 0.8 }, { row: 4, speed: 1.05, phase: 2 }, { row: 6, speed: 0.6, phase: 4 }], rows: [
@@ -442,7 +471,7 @@ const STAGES = [
     '..........',
     '.aaaa.....',
   ] },
-  { name: 'SHIELD CONDUITS', hint: 'Generators shield their neighbours · break the generator first', rows: [
+  { name: 'SHIELD CONDUITS', hint: 'Generators shield their neighbours · break one and everything it shielded overloads', rows: [
     'ssssssssss',
     'aaaaaaaaaa',
     'ssssssssss',
@@ -450,14 +479,14 @@ const STAGES = [
     '..........',
     'ss......ss',
   ] },
-  { name: 'PHASE GATES', hint: 'Warp portals carry the ball across the arena', portals: [[-5.4, -3.2, 5.4, 2.4], [5.4, -3.2, -5.4, 2.4]], rows: [
+  { name: 'TWIN PORTALS', hint: 'Cyan warps to cyan · magenta warps to magenta', portals: [[-5.4, -3.2, 5.4, 2.4], [5.4, -3.2, -5.4, 2.4]], rows: [
     'ssssssssss',
     'sxxssssxxs',
     'sxxssssxxs',
     'ssssssssss',
     'aa.aaaa.aa',
   ] },
-  { name: 'REGENERATING VAULT', hint: 'Damaged vault bricks repair after 6 seconds · finish them', rows: [
+  { name: 'REGEN VAULT', hint: 'Damaged vault bricks repair after 6 seconds · finish them', rows: [
     'aaaaaaaaaa',
     'srrssssrrs',
     'srrsxxsrrs',
@@ -465,28 +494,123 @@ const STAGES = [
     'g.ssrrss.g',
     'ss......ss',
   ] },
-  { name: 'GRAVITY BUMPERS', hint: 'Repulsor bumpers score combos · rails and portals return', bumpers: [[-4, -1.6], [0, -0.2], [4, -1.6]], portals: [[-6.4, -5.2, 6.4, 1.6]], rails: [{ row: 4, speed: 0.7 }], rows: [
+  { name: 'PINBALL BUMPERS', hint: 'Repulsor bumpers build your combo · line up trick shots', bumpers: [[-4, -1.6], [0, -0.2], [4, -1.6]], rows: [
     'ssssssssss',
     'axsaaaasxa',
     'ssssssssss',
     '..........',
-    '..rsssr...',
+    '..ssssss..',
   ] },
-  { name: 'THE ARCH MONOLITH', hint: 'Break the orbiting plates · strike the core · dodge the orbs', boss: true, rows: [
+  { name: 'PRISM SPLITTER', hint: 'Prism bricks fire sparks left, right and up through their neighbours', rows: [
+    'aaaaaaaaaa',
+    'sspsssspss',
     'ssssssssss',
-    'a.g....g.a',
+    'spssppssps',
+    'ssssssssss',
+    '..s.pp.s..',
+  ] },
+  { name: 'RAIL PORTALS', hint: 'Moving rails · matched portals open a lane to the top', rails: [{ row: 2, speed: 0.8 }, { row: 4, speed: 1.0, phase: 2 }], portals: [[-6.2, -4.5, 6.2, 2.2], [6.2, -4.5, -6.2, 2.2]], rows: [
+    'ssssssssss',
+    'aaaaaaaaaa',
+    '..ssxss...',
+    '..........',
+    '...aaaa...',
+    '..........',
+    'ss......ss',
+  ] },
+  { name: 'MID-BOSS: SENTINEL', hint: 'Break the four plates · strike the twin core · dodge the slow orbs', boss: { hp: 20, plates: 4, fire: 4.4, orb: 3.0 }, rows: [
+    'ssssssssss',
+    'a........a',
+  ] },
+  { name: 'PULSE GATES', hint: 'Laser gates stand open most of the beat · bank shots off them when they close', gates: [[-4.1, 4.3, 3.1, 0], [4.1, 4.3, 3.1, 1]], rows: [
+    'ssssssssss',
+    'sxssssssxs',
+    'aaaaaaaaaa',
+    'ssssssssss',
+    'ss.ss.ss.s',
+  ] },
+  { name: 'CHAIN REACTOR', hint: 'Explosive pockets tear through the armor around them', rows: [
+    'aaaaaaaaaa',
+    'axxaaaaxxa',
+    'aaaaxxaaaa',
+    'ss.axxa.ss',
+    'aaaa..aaaa',
+    '.x......x.',
+  ] },
+  { name: 'BUMPER WARP', hint: 'Bank off the bumpers into the matching portal', bumpers: [[-3, -0.6], [3, -0.6]], portals: [[-5.8, -2.8, 5.8, 2.2], [5.8, -2.8, -5.8, 2.2]], rows: [
+    'ssssssssss',
+    'sasxssxsas',
+    'ssssssssss',
+    'aa..ss..aa',
+    '....ss....',
+  ] },
+  { name: 'PHASE TILES', hint: 'Phase tiles are solid most of the beat · break one at its bright peak for a bonus', rows: [
+    'hhhhhhhhhh',
+    'ssssssssss',
+    'hshshshshs',
+    'ssssssssss',
+    'h.hh..hh.h',
+  ] },
+  { name: 'CONDUIT CITADEL', hint: 'Two generators shield the keep · rails guard the flanks', rails: [{ row: 5, speed: 0.9 }, { row: 7, speed: 0.9, phase: 3 }], rows: [
+    'aaaaaaaaaa',
+    'ssssssssss',
+    'ssssssssss',
+    '..sc..cs..',
+    '..........',
+    '.ssss.....',
+    '..........',
+    '.....ssss.',
+  ] },
+  { name: 'GRAVITY VORTEX', hint: 'The gravity well bends every shot that passes it', well: [0, 1.6], rows: [
+    'ssssssssss',
+    'saassssaas',
+    'ssxssssxss',
+    'ssssssssss',
+    'aa......aa',
+  ] },
+  { name: 'REGEN PORTALS', hint: 'The vault repairs itself · use the matched warps as shortcuts', portals: [[-6, -3, 6, 2.6], [6, -3, -6, 2.6]], rows: [
+    'rrssssssrr',
+    'ssrrssrrss',
+    'sxssrrssxs',
+    'ssssssssss',
+    'aa.rssr.aa',
+  ] },
+  { name: 'ORBITAL RING', hint: 'An armored ring orbits an explosive core · snipe the core to blow the whole ring', orbit: { cx: 0, cy: 5, rx: 3.4, ry: 1.7, n: 10, type: 'armored', speed: 0.5 }, rows: [
+    'ssssssssss',
+    'ss......ss',
+    's........s',
+  ] },
+  { name: 'GRAND GAUNTLET', hint: 'Everything at once: rails, portals, bumpers, prisms and generators', rails: [{ row: 5, speed: 0.8 }], portals: [[-6.2, -4, 6.2, 1.8]], bumpers: [[-2.6, -1], [2.6, -1]], rows: [
+    'aaaaaaaaaa',
+    'spssppssps',
+    'ssssssssss',
+    'sx.c..c.xs',
+    '..........',
+    '..rssssr..',
+  ] },
+  { name: 'FINAL BOSS: ARCH MONOLITH', hint: 'Six plates · a faster pulse at half health · dodge the orbs', boss: { hp: 36, plates: 6, fire: 3.4, orb: 3.6 }, rows: [
+    'ssssssssss',
+    'a.s....s.a',
   ] },
 ];
 
-// Power-ups. Every one stacks with every other; a duplicate raises its tier or extends it.
-// D and F are the risky ones (~18% of drops): D shrinks the paddle, F doubles score but speeds the ball.
-const PW_TYPES = ['E', 'L', 'M', 'P', 'C', 'B', 'Z', 'S', '+', 'D', 'F'];
-const PW_WEIGHT = { E: 14, L: 13, M: 14, P: 10, C: 10, B: 12, Z: 10, S: 10, '+': 3, D: 12, F: 11 };
-const PW_NAME = { E: 'EXPAND', L: 'LASER', M: 'MULTI', P: 'PIERCE', C: 'CATCH', B: 'BARRIER', Z: 'ZAP', S: 'CHRONO', '+': 'LIFE', D: 'SHRINK', F: 'FRENZY 2×' };
-const HAZARDS = new Set(['D', 'F']);
-const PITY = 18;                                        // after this many kills without a drop, the next one drops
-const MAX_CAPSULES = 2, CAPSULE_FALL = 3.1, DROP_CD = 2.8;  // at most 2 falling; 2.8s between drops            // capsules fall straight down, never toward the paddle
-const SHRINK = 0.68, SHRINK_TIME = 10, FRENZY_TIME = 14, FRENZY_KICK = 1.18, FRENZY_SPEED_MAX = 15;
+// Pickups. Weapons (L H K) fill Left Click, ball superpowers (N W B) Right Click, arena superpowers (Z S A)
+// Middle Click; E M C + act at once. D G V F are the danger and risk pills, about 27% of drops.
+const PW_TYPES = ['E', 'L', 'H', 'K', 'M', 'N', 'W', 'B', 'Z', 'S', 'A', 'C', '+', 'D', 'G', 'V', 'F'];
+const PW_WEIGHT = { E: 9, L: 7, H: 6, K: 6, M: 9, N: 6, W: 6, B: 6, Z: 6, S: 5, A: 6, C: 5, '+': 2, D: 8, G: 7, V: 7, F: 7 };
+const PW_NAME = { E: 'EXPAND', L: 'TWIN LASER', H: 'HOMING MISSILES', K: 'SCATTER CANNON', M: 'MULTI-BALL', N: 'NOVA DETONATE', W: 'METEOR SAWBLADE', B: 'GRAVITY SLAM', Z: 'LIGHTNING STORM', S: 'CHRONO FREEZE', A: 'SHIELD BARRIER', C: 'CATCH', '+': 'EXTRA LIFE', D: 'SHRINK', G: 'EMP GLITCH', V: 'GRAVITY SINK', F: 'FRENZY 2×' };
+const WEAPON_CD = { L: [0, 0.34, 0.3, 0.2], H: [0, 1.5, 1.4, 1.3], K: [0, 0.8, 0.7, 0.6] };   // seconds between shots, per tier
+const RIGHT_CD = { N: 3.5, W: 7, B: 3.5 }, MID_CD = { Z: 5, S: 7, A: 6 };
+const METEOR_TIME = 5.5, CHRONO_TIME = 5, SINK_TIME = 7;
+const SYNERGY = ['ARC CANNON', 'INFERNO BARRAGE', 'CLUSTER NOVA', 'HOMING SHARDS', 'FORTRESS SURGE'];
+const HAZARDS = new Set(['D', 'G', 'V', 'F']);
+const PITY = 16;                                        // after this many kills without a drop, the next one drops
+const MAX_CAPSULES = 3, CAPSULE_FALL = 3.8, DROP_CD = 1.5;  // at most 3 falling, 1.5s between drops; they fall straight down, never toward the paddle
+const SHRINK = 0.68, SHRINK_TIME = 10, FRENZY_TIME = 14, FRENZY_KICK = 1.18, FRENZY_SPEED_MAX = 17.2;
+const COMBO_WINDOW = 3.2;                               // seconds a streak survives without a brick hit
+const comboTier = n => n >= 24 ? 8 : n >= 16 ? 6 : n >= 10 ? 4 : n >= 6 ? 3 : n >= 3 ? 2 : 1;
+const FINISH_LOCK = 7.5, FINISH_OVERDRIVE = 13, FINISH_HARD = 30;   // endgame: lock-on, then auto missiles
+const DRY_LOCK = 20, DRY_OVERDRIVE = 30;                // at any brick count: this long without a single brick breaking does the same
 
 // Kept for later work: the game calls these.
 const hooks = {
@@ -494,6 +618,10 @@ const hooks = {
   paddleHit(ball) {},
   ballLost(ball) {},
   stageStart(index) {},
+  // every effect trigger passes through here by name: world events (paddle, wall, brick, explode, prism, saw, warp, bumper,
+  // barrier, shield, regen, laserHit, orb, graze, strikeHit, phase2, lost) and power events (pickup, nova, meteor, slam,
+  // storm, chrono, shieldUp, missileHit, synergy, fever, finisher, phasePeak, coreBreach, bossDown, stageClear), plus world event overload
+  vfx(name, data) {},
 };
 
 const clamp = THREE.MathUtils.clamp;
@@ -504,20 +632,21 @@ function makeWorld() {
     halfW: ARENA_HALF_W, halfH: ARENA_HALF_H,
     paddle: { x: 0, prevX: 0, y: PADDLE_Y, hw: PADDLE_HALF_W, hh: PADDLE_HALF_H, vel: 0 },
     balls: [], bricks: [], portals: [], bumpers: [], boss: null, time: 0,
-    lasers: Array.from({ length: 48 }, () => ({ alive: false, x: 0, y: 0 })),
+    lasers: Array.from({ length: 48 }, () => ({ alive: false, x: 0, y: 0, vx: 0, vy: LASER_SPEED, dmg: 1, kind: 'L' })),
     orbs: Array.from({ length: 10 }, () => ({ alive: false, x: 0, y: 0, vx: 0, vy: 0 })),
     barrier: 0, pierceT: 0, pierceN: 0, catchT: 0, zapT: 0, zapN: 0, slowT: 0, slowN: 0, timeScale: 1, _zapping: false, _zapId: 0,
-    grip: false, substeps: 0, probe: null, emit() {},
+    well: null, sinkT: 0, solidLock: false, grip: false, substeps: 0, probe: null, emit() {},
   };
 }
 
 function makeBrick(type, x, y, hw, hh, row = -1, col = -1) {
   const hits = BRICK_TYPES[type].hits;
-  return { type, row, col, alive: true, hits, maxHits: hits, flash: 0, x, y, baseX: x, hw, hh, rail: null, orbit: null, shield: null, regenT: 0, mesh: null, _zap: 0 };
+  return { type, row, col, alive: true, hits, maxHits: hits, flash: 0, x, y, baseX: x, hw, hh, rail: null, orbit: null, shield: null, regenT: 0, mesh: null, _zap: 0, ghost: false, pulse: null, brittle: false };
 }
 
 function loadBricks(w, stage) {
   w.bricks = []; w.portals = []; w.bumpers = []; w.boss = null; w.time = 0;
+  w.well = stage.well ? { x: stage.well[0], y: stage.well[1], k: 26 } : null;
   for (const l of w.lasers) l.alive = false;
   for (const o of w.orbs) o.alive = false;
   const grid = new Map();
@@ -525,6 +654,7 @@ function loadBricks(w, stage) {
     const type = BRICK_LEGEND[ch];
     if (!type) return;
     const br = makeBrick(type, (c - (BRICK_COLS - 1) / 2) * (BRICK_W + BRICK_GAP), BRICK_TOP - r * (BRICK_H + BRICK_GAP), BRICK_W / 2, BRICK_H / 2, r, c);
+    if (type === 'phase') br.pulse = { off: (r + c) % 2 };
     w.bricks.push(br);
     grid.set(r * BRICK_COLS + c, br);
   }));
@@ -545,24 +675,36 @@ function loadBricks(w, stage) {
       if (o && o !== g && o.type !== 'generator' && o.hits !== Infinity) o.shield = g;
     }
   }
-  for (const [ax, ay, bx, by] of stage.portals ?? []) w.portals.push({ ax, ay, bx, by, r: 0.55, flash: 0 });
+  (stage.portals ?? []).forEach(([ax, ay, bx, by], pair) => w.portals.push({ ax, ay, bx, by, r: 0.55, flash: 0, pair }));
   for (const [x, y] of stage.bumpers ?? []) w.bumpers.push({ x, y, r: 0.62, flash: 0 });
-  if (stage.boss) {
-    const core = makeBrick('boss', 0, 4.2, 1.15, 0.8);
-    core.fireT = 4;
-    w.bricks.push(core);
-    w.boss = core;
-    for (let i = 0; i < 6; i++) {
-      const p = makeBrick('plate', 0, 0, 0.55, 0.26);
-      p.orbit = { cx: core.x, cy: core.y, rx: 2.9, ry: 1.95, ang: i / 6 * Math.PI * 2, speed: 0.42 };
-      p.x = p.orbit.cx + Math.cos(p.orbit.ang) * p.orbit.rx;
-      p.y = p.orbit.cy + Math.sin(p.orbit.ang) * p.orbit.ry;
+  for (const [x, y, hw, off] of stage.gates ?? []) { const g = makeBrick('gate', x, y, hw, 0.1); g.pulse = { off }; w.bricks.push(g); }
+  const ring = (cx, cy, rx, ry, n, type, speed, boss = null) => {
+    for (let i = 0; i < n; i++) {
+      const p = makeBrick(type, 0, 0, 0.55, 0.26);
+      p.orbit = { cx, cy, rx, ry, ang: i / n * Math.PI * 2, speed, boss };
+      p.x = cx + Math.cos(p.orbit.ang) * rx;
+      p.y = cy + Math.sin(p.orbit.ang) * ry;
       w.bricks.push(p);
     }
+  };
+  if (stage.orbit) {
+    const o = stage.orbit;
+    const core = makeBrick('explosive', o.cx, o.cy, 0.6, 0.4);
+    core.blast = 4.6;                                    // sniping the core blows the whole ring
+    w.bricks.push(core);
+    ring(o.cx, o.cy, o.rx, o.ry, o.n, o.type, o.speed);
+  }
+  if (stage.boss) {
+    const core = makeBrick('boss', 0, 4.2, 1.15, 0.8);
+    core.hits = core.maxHits = stage.boss.hp;
+    core.fireT = 4; core.fire = stage.boss.fire; core.orbSpeed = stage.boss.orb; core.phase2 = false;
+    w.bricks.push(core);
+    w.boss = core;
+    ring(core.x, core.y, 2.9, 1.95, stage.boss.plates, 'plate', 0.42, core);
   }
 }
 
-const bricksLeft = w => w.bricks.reduce((n, b) => n + (b.alive && b.hits !== Infinity ? 1 : 0), 0);
+const bricksLeft = w => w.bricks.reduce((n, b) => n + (b.alive && b.hits !== Infinity && !b.brittle ? 1 : 0), 0);
 const paddleMaxX = w => w.halfW - w.paddle.hw;
 
 function makeBall(w, speed = BALL_SPEED) {
@@ -605,6 +747,10 @@ function hitBrick(w, br, ball) {
   br.alive = false;
   if (ball) ball.speed = Math.min(ball.speed * 1.012, ball.maxSpeed);
   w.emit('brick', { brick: br, ball, destroyed: true });
+  if (br.type === 'generator') {                         // a broken generator overloads everything it shielded
+    w.emit('overload', { brick: br });
+    for (const o of w.bricks) if (o.alive && o.shield === br) hitBrick(w, o, null);
+  }
   if (br.type === 'boss') {
     for (const o of w.orbs) o.alive = false;
     for (const o of w.bricks) if (o.alive && o.type === 'plate') { o.hits = 1; hitBrick(w, o, null); }
@@ -612,7 +758,17 @@ function hitBrick(w, br, ball) {
   if (BRICK_TYPES[br.type].explode) {
     w.emit('explode', { brick: br });
     for (const o of w.bricks) {
-      if (o.alive && o.row >= 0 && o.hits !== Infinity && Math.abs(o.row - br.row) <= 1 && Math.abs(o.col - br.col) <= 1) { o.hits = 1; hitBrick(w, o, ball); }
+      if (!o.alive || o.hits === Infinity || o.type === 'boss') continue;
+      const near = o.row >= 0 && br.row >= 0 ? Math.abs(o.row - br.row) <= 1 && Math.abs(o.col - br.col) <= 1 : Math.hypot(o.x - br.x, o.y - br.y) < (br.blast ?? 2.7);
+      if (near) { o.hits = 1; hitBrick(w, o, ball); }
+    }
+  }
+  if (BRICK_TYPES[br.type].prism && br.row >= 0) {        // three piercing sparks: left, right and up, two cells deep
+    w.emit('prism', { brick: br });
+    for (const o of w.bricks) {
+      if (!o.alive || o.row < 0 || o.hits === Infinity) continue;
+      const dr = o.row - br.row, dc = o.col - br.col;
+      if ((dr === 0 && Math.abs(dc) <= 2) || (dc === 0 && dr < 0 && dr >= -2)) { if (!(o.shield && o.shield.alive)) o.hits = 1; hitBrick(w, o, null); }   // the sparks smash, armor or not
     }
   }
 }
@@ -661,6 +817,11 @@ function segmentHitsBox(x0, y0, x1, y1, cx, cy, hw, hh) {
 function substep(w, b, h, px) {
   const R = BALL_RADIUS, p = w.paddle, probe = w.probe;
   const ox = b.x, oy = b.y;
+  if (w.well) {                                          // gravity well: bends the path, never changes the speed
+    const dx = w.well.x - b.x, dy = w.well.y - b.y, d2 = dx * dx + dy * dy;
+    if (d2 < 30) { const k = w.well.k * h / Math.max(1.4, d2); b.vx += dx * k; b.vy += dy * k; normalizeBall(b); }
+  }
+  if (w.sinkT > 0) { b.vy -= 5 * h; normalizeBall(b); }
   b.x += b.vx * h;
   b.y += b.vy * h;
 
@@ -679,19 +840,17 @@ function substep(w, b, h, px) {
   const pierce = w.pierceT > 0;
   let nx = 0, ny = 0, hit = false;
   for (const br of w.bricks) {
-    if (!br.alive) continue;
+    if (!br.alive || br.ghost) continue;
     const dx = b.x - br.x, dy = b.y - br.y;
     if (Math.abs(dx) >= br.hw + R || Math.abs(dy) >= br.hh + R) continue;
     let ex = dx - clamp(dx, -br.hw, br.hw), ey = dy - clamp(dy, -br.hh, br.hh), push;
     const d = Math.hypot(ex, ey);
     if (d >= R) continue;
-    if (pierce && br.hits <= 1 && br.type !== 'boss' && !(br.shield && br.shield.alive)) {
-      // Pierce: smash straight through, with a splash shockwave that widens per stack
-      const rad = 0.8 + 0.5 * Math.min(3, w.pierceN);
+    if (pierce && br.hits !== Infinity && br.type !== 'boss' && !(br.shield && br.shield.alive)) {
+      // Meteor Sawblade: saws straight through anything breakable, no bounce
+      br.hits = 1;
       hitBrick(w, br, b);
-      w.emit('nova', { x: br.x, y: br.y, r: rad });
-      for (const o of w.bricks) if (o.alive && o.hits !== Infinity && o.type !== 'boss' && Math.hypot(o.x - br.x, o.y - br.y) < rad) hitBrick(w, o, null);
-      zapFrom(w, br);
+      w.emit('saw', { x: br.x, y: br.y, r: 0.8 });
       continue;
     }
     if (d > 1e-9) { ex /= d; ey /= d; push = R - d; }
@@ -702,8 +861,7 @@ function substep(w, b, h, px) {
     b.x += ex * push; b.y += ey * push;
     nx += ex; ny += ey; hit = true;
     hitBrick(w, br, b);
-    if (b.charged) { b.charged = false; w.emit('strikeHit', { brick: br }); if (br.alive) hitBrick(w, br, null); }
-    zapFrom(w, br);
+    if (b.charged) { const n = b.charged; b.charged = 0; w.emit('strikeHit', { brick: br }); for (let i = 0; i < n && br.alive && br.hits !== Infinity && !(br.shield && br.shield.alive); i++) hitBrick(w, br, null); }
   }
   if (hit) {
     const l = Math.hypot(nx, ny);
@@ -742,7 +900,7 @@ function substep(w, b, h, px) {
     if (tx === null) continue;
     const fx = b.x, fy = b.y;
     b.x = tx; b.y = ty; b.warpCd = 0.6; pt.flash = 1;
-    w.emit('warp', { x0: fx, y0: fy, x1: tx, y1: ty, ball: b });
+    w.emit('warp', { x0: fx, y0: fy, x1: tx, y1: ty, ball: b, pair: pt.pair });
     break;
   }
 
@@ -791,7 +949,14 @@ function moveBricks(w, dt) {
   for (const br of w.bricks) {
     if (!br.alive) continue;
     if (br.rail) { const r = br.rail; br.x = br.baseX - r.left + (r.left + r.right) * (0.5 + 0.5 * Math.sin(w.time * r.speed + r.phase)); }
-    else if (br.orbit) { const o = br.orbit; o.ang += o.speed * dt; br.x = o.cx + Math.cos(o.ang) * o.rx; br.y = o.cy + Math.sin(o.ang) * o.ry; }
+    else if (br.orbit) { const o = br.orbit; o.ang += o.speed * (o.boss && o.boss.phase2 ? 1.7 : 1) * dt; br.x = o.cx + Math.cos(o.ang) * o.rx; br.y = o.cy + Math.sin(o.ang) * o.ry; }
+    if (br.pulse) {
+      const gate = br.type === 'gate', f = (w.time / (gate ? PULSE * 2 : PULSE) + br.pulse.off * 0.5) % 1;
+      let ghost = gate ? f > 0.38 : !w.solidLock && f > 0.72;   // tiles are solid 72% of each beat; gates stand open 62% of theirs
+      br.peak = !gate && f > 0.2 && f < 0.5;                   // the tile's bright charged peak: breaking it now pays a bonus
+      if (gate && br.ghost && !ghost) for (const b of w.balls) if (Math.abs(b.x - br.x) < br.hw + BALL_RADIUS && Math.abs(b.y - br.y) < br.hh + BALL_RADIUS) ghost = true;   // a gate never closes on a ball
+      br.ghost = ghost;
+    }
     if (br.regenT > 0) {
       br.regenT -= dt;
       if (br.regenT <= 0 && br.hits < br.maxHits) { br.hits++; if (br.hits < br.maxHits) br.regenT = 6; w.emit('regen', { brick: br }); }
@@ -801,7 +966,7 @@ function moveBricks(w, dt) {
 
 function stepWorld(w, dt) {
   const p = w.paddle;
-  for (const k of ['pierceT', 'catchT', 'zapT', 'slowT']) w[k] = Math.max(0, w[k] - dt);
+  for (const k of ['pierceT', 'catchT', 'zapT', 'slowT', 'sinkT']) w[k] = Math.max(0, w[k] - dt);
   if (w.slowT <= 0) w.slowN = 0;
   w.timeScale = THREE.MathUtils.damp(w.timeScale, SLOW[Math.min(3, w.slowN)], 6, dt);
   moveBricks(w, dt);
@@ -821,11 +986,13 @@ function stepWorld(w, dt) {
 
   for (const l of w.lasers) {
     if (!l.alive) continue;
-    l.y += LASER_SPEED * dt;
-    if (l.y > w.halfH) { l.alive = false; w.emit('laserHit', { x: l.x, y: w.halfH }); continue; }
+    l.x += l.vx * dt; l.y += l.vy * dt;
+    if (l.y > w.halfH || l.y < -w.halfH || Math.abs(l.x) > w.halfW) { l.alive = false; w.emit('laserHit', { x: l.x, y: l.y, kind: l.kind }); continue; }
     for (const br of w.bricks) {
-      if (br.alive && Math.abs(l.x - br.x) < br.hw + 0.05 && Math.abs(l.y - br.y) < br.hh + 0.18) {
-        l.alive = false; hitBrick(w, br, null); w.emit('laserHit', { x: l.x, y: l.y }); break;
+      if (br.alive && !br.ghost && Math.abs(l.x - br.x) < br.hw + 0.05 && Math.abs(l.y - br.y) < br.hh + 0.18) {
+        l.alive = false; hitBrick(w, br, null);
+        if (l.dmg > 1 && br.alive && br.hits !== Infinity && !(br.shield && br.shield.alive)) hitBrick(w, br, null);
+        w.emit('laserHit', { x: l.x, y: l.y, kind: l.kind, brick: br }); break;
       }
     }
     if (l.alive) for (const o of w.orbs) if (o.alive && Math.abs(l.x - o.x) < 0.4 && Math.abs(l.y - o.y) < 0.4) { o.alive = l.alive = false; w.emit('orbPop', { x: o.x, y: o.y }); break; }
@@ -834,12 +1001,13 @@ function stepWorld(w, dt) {
   const boss = w.boss;
   if (boss && boss.alive && w.balls.some(b => !b.docked)) {
     boss.fireT -= dt;
+    if (!boss.phase2 && boss.hits <= boss.maxHits / 2) { boss.phase2 = true; w.emit('phase2', { boss }); }
     if (boss.fireT <= 0) {
-      boss.fireT = 3.4;
+      boss.fireT = boss.fire * (boss.phase2 ? 0.6 : 1);
       const o = w.orbs.find(o => !o.alive);
       if (o) {
         const dx = p.x - boss.x, dy = p.y - boss.y, l = Math.hypot(dx, dy) || 1;
-        Object.assign(o, { alive: true, x: boss.x, y: boss.y - boss.hh, vx: dx / l * 3.6, vy: dy / l * 3.6 });
+        Object.assign(o, { alive: true, x: boss.x, y: boss.y - boss.hh, vx: dx / l * boss.orbSpeed, vy: dy / l * boss.orbSpeed });
         w.emit('orb', { orb: o });
       }
     }
@@ -909,9 +1077,12 @@ let stageIndex = 0, lives = START_LIVES, combo = 0, dockTimer = 0, keyVel = 0;
 let rawMouse = saved.get('pointerLock', true), inputMode = 'mouse', _rawExiting = false;
 let frameNo = 0, lastPointerLagFrames = 0, _lagPending = false, _lagFrame = 0, _stepSubsteps = 0, substepsPerFrame = 0;
 const _xHistory = [];                                  // {t, x}: recent paddle positions, for its velocity
-let expandTier = 0, laserTier = 0, laserCd = 0, sinceDrop = 0, stageDrops = 0, shrinkT = 0, frenzyT = 0, hitStop = 0, mouseHeld = false, bannerT = 0, recoil = 0, gameTime = 0;
-let composer = null, waveCd = 0, waveCount = 0, powerStrikeCount = 0, dropCd = 0;
-const WAVE_CD = 4;
+let expandTier = 0, sinceDrop = 0, stageDrops = 0, shrinkT = 0, frenzyT = 0, hitStop = 0, mouseHeld = false, bannerT = 0, recoil = 0, gameTime = 0;
+let composer = null, dropCd = 0;
+// the three button slots: all empty on a fresh run, filled only by what the player catches
+let weapon = null, weaponTier = 0, weaponCd = 0, rightPow = null, rightCd = 0, midPow = null, midCd = 0, synMask = 0;
+let comboT = 0, sinceKill = 0, stalledT = 0, endgameT = 0, finisherPhase = 0, finisherCd = 0, reticleT = 0;
+let _auto = false, _stall = false, _apAim = 0;          // the autopilot test helper's switches
 
 let paddleMesh, brickMeshes = [], brickBuckets = {}, brickColors, _brickLayout = null;
 
@@ -958,7 +1129,7 @@ addEventListener('wheel', event => {
   if (state !== 'playing' || event.deltaX === 0) return;    // every fraction counts: paddle.x keeps it
   event.preventDefault();
   const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerWidth : 1;
-  setPaddleX(paddle.x - event.deltaX * unit * travelPerPixel(), 'trackpad');
+  setPaddleX(paddle.x - event.deltaX * unit * travelPerPixel() * 1.35, 'trackpad');   // trackpads get +35% reach; the mouse stays 1:1
   markLag();
 }, { passive: false });
 
@@ -1036,7 +1207,7 @@ function loadRun() {
 }
 function saveRun() {
   if (FIXED_SEED) return;
-  saved.set('state', { stage: stageIndex, score, lives, E: expandTier, L: laserTier, B: world.barrier });
+  saved.set('state', { stage: stageIndex, score, lives, E: expandTier, W: weapon, T: weaponTier, R: rightPow, Mi: midPow, B: world.barrier });
 }
 function clearRun() { if (!FIXED_SEED) saved.remove('state'); }
 function showContinue() {
@@ -1069,7 +1240,7 @@ const pUniforms = { uScale: { value: 400 } };
 const SHARDS = 520, RINGS = 72, BOLTS = 32, BOLT_SEGS = 7, TETHERS = 64, DUST = 320;
 const shard = { pos: new Float32Array(SHARDS * 3), vel: new Float32Array(SHARDS * 3), rot: new Float32Array(SHARDS * 3), spin: new Float32Array(SHARDS * 3), life: new Float32Array(SHARDS), max: new Float32Array(SHARDS), size: new Float32Array(SHARDS) };
 const ring = { x: new Float32Array(RINGS), y: new Float32Array(RINGS), z: new Float32Array(RINGS), r0: new Float32Array(RINGS), r1: new Float32Array(RINGS), life: new Float32Array(RINGS), max: new Float32Array(RINGS), col: Array.from({ length: RINGS }, () => new THREE.Color()) };
-const bolt = { x0: new Float32Array(BOLTS), y0: new Float32Array(BOLTS), x1: new Float32Array(BOLTS), y1: new Float32Array(BOLTS), life: new Float32Array(BOLTS) };
+const bolt = { col: Array.from({ length: BOLTS }, () => new THREE.Color()), x0: new Float32Array(BOLTS), y0: new Float32Array(BOLTS), x1: new Float32Array(BOLTS), y1: new Float32Array(BOLTS), life: new Float32Array(BOLTS) };
 let shardCursor = 0, ringCursor = 0, boltCursor = 0, shardActive = 0, ringActive = 0, _shardsNew = false, _ringsNew = false;
 const _dummy = new THREE.Object3D(), _c = new THREE.Color(), _c2 = new THREE.Color(), _bg = new THREE.Color(PALETTE.background), _black = new THREE.Color(0, 0, 0);
 const FX = {};                                          // named effect colours, all from PALETTE
@@ -1113,8 +1284,9 @@ function ringAt(x, y, h, r0, r1, color, life = 0.45) {
   ring.col[k].copy(color);
   _ringsNew = true;
 }
-function boltAt(x0, y0, x1, y1) {
+function boltAt(x0, y0, x1, y1, color = FX.zap) {
   const k = boltCursor; boltCursor = (boltCursor + 1) % BOLTS;
+  bolt.col[k].copy(color);
   bolt.x0[k] = x0; bolt.y0[k] = y0; bolt.x1[k] = x1; bolt.y1[k] = y1; bolt.life[k] = 0.22;
 }
 function fireworks(n = 6) {
@@ -1129,12 +1301,13 @@ function fireworks(n = 6) {
 }
 
 // ---- power-ups ----------------------------------------------------------------
-const capsules = Array.from({ length: 16 }, () => ({ alive: false, x: 0, y: 0, type: 'E', mesh: null, spin: 0 }));
+const capsules = Array.from({ length: 4 }, (_, slot) => ({ alive: false, x: 0, y: 0, type: 'E', slot, model: null, spin: 0 }));
 function spawnCapsule(x, y, type) {
   const c = capsules.find(c => !c.alive);
   if (!c) return;
-  Object.assign(c, { alive: true, x, y, type, spin: Math.random() * 6 });
-  c.mesh.material = capsuleMats[type];
+  if (c.model) scene.remove(c.model);
+  Object.assign(c, { alive: true, x, y, type, spin: Math.random() * 6, model: pickupModels[c.slot][type] });
+  scene.add(c.model);                                  // a model is in the scene only while its capsule falls
   ringAt(x, y, 0.4, 0.1, 1.2, FX.pw[type], 0.4);
 }
 function pickType(noHazard = false) {
@@ -1145,7 +1318,7 @@ function pickType(noHazard = false) {
   for (const t of PW_TYPES) if ((r -= weight(t)) < 0) return t;
   return 'E';
 }
-// a brick's drop roll; the first capsule of each stage is always a reward, never a hazard
+// a brick's drop roll; the very first capsule of stage 1 is always a reward, never a hazard
 function rollDrop(brick, ignoreCd = false) {
   const chance = BRICK_TYPES[brick.type].drop;
   if (!(chance > 0)) return null;
@@ -1154,14 +1327,126 @@ function rollDrop(brick, ignoreCd = false) {
   if (capsules.filter(c => c.alive).length >= MAX_CAPSULES) return null;
   if (random() >= chance && sinceDrop < PITY) return null;
   sinceDrop = 0; dropCd = DROP_CD;
-  const type = pickType(stageDrops === 0);
+  const type = pickType(stageIndex === 0 && stageDrops === 0);
   stageDrops++;
   return type;
 }
+// Named effect triggers. Each entry is the whole look and sound of one power event; a later pass can replace or
+// extend any of them, and hooks.vfx sees every one of them plus every world event.
+const VFX = {
+  pickup({ type }) {
+    const col = FX.pw[type];
+    ringAt(paddle.x, paddle.y, 0.3, 0.3, 3 + paddle.hw, col, 0.5);
+    for (let i = 0; i < 30; i++) emitP(paddle.x + rr(paddle.hw), 0.35, -paddle.y + rr(0.2), rr(1), 2 + Math.random() * 4, rr(1), col, 0.22, 0.6, -4);
+  },
+  nova({ x, y, k }) {
+    ringAt(x, y, 0.35, 0.3, 3.4 * k, FX.pw.N, 0.55); ringAt(x, y, 0.6, 0.2, 2.2 * k, FX.hot, 0.35);
+    shards(x, y, 32, FX.pw.N, 9);
+    burst(x, y, 0.5, 46, FX.pw.N, 11, 0.7, 0.32, 6); burst(x, y, 0.5, 20, FX.hot, 6, 0.5, 0.36, 3);
+    noise(0.4, 0.3, 600); sound(60, 0.45, 'sine', 28, 0.4);
+    shake = Math.max(shake, 0.55); hitStop = Math.max(hitStop, 0.04);
+  },
+  meteor({ balls }) {
+    for (const b of balls) { ringAt(b.x, b.y, 0.4, 0.3, 2.8, FX.pw.W, 0.5); burst(b.x, b.y, 0.4, 30, FX.pw.W, 8, 0.5, 0.3, 4); }
+    sound(110, 0.5, 'sawtooth', 660, 0.12); noise(0.3, 0.2, 1800); shake = Math.max(shake, 0.3);
+  },
+  slam({ ball, target }) {
+    ringAt(ball.x, ball.y, 0.4, 2.4, 0.3, FX.pw.B, 0.4);
+    boltAt(ball.x, ball.y, target.x, target.y, FX.pw.B);
+    burst(ball.x, ball.y, 0.4, 22, FX.pw.B, 7, 0.45, 0.26);
+    sound(880, 0.25, 'sine', 110, 0.14); shake = Math.max(shake, 0.25);
+  },
+  storm({ x, y, hits }) {
+    for (const o of hits) {
+      boltAt(x, y, o.x, o.y, FX.pw.Z); boltAt(x + rr(0.3), y, o.x, o.y, FX.pw.Z);
+      burst(o.x, o.y, 0.45, 14, FX.pw.Z, 6, 0.35, 0.22); ringAt(o.x, o.y, 0.4, 0.2, 1.3, FX.pw.Z, 0.3);
+    }
+    burst(x, y, 0.5, 24, FX.pw.Z, 6, 0.4, 0.24, 5);
+    noise(0.25, 0.25, 5000); sound(2600, 0.3, 'sawtooth', 200, 0.1); shake = Math.max(shake, 0.35);
+  },
+  chrono() {
+    ringAt(paddle.x, paddle.y, 0.3, 0.5, 18, FX.pw.S, 0.9); ringAt(0, 0, 0.3, 14, 0.5, FX.pw.S, 0.7);
+    sound(880, 0.7, 'sine', 110, 0.12);
+  },
+  shieldUp() {
+    for (let i = 0; i < 60; i++) emitP(rr(ARENA_HALF_W), 0.2, -BARRIER_Y, rr(1), 2 + Math.random() * 4, rr(0.5), FX.pw.A, 0.26, 0.7, -5);
+    ringAt(paddle.x, BARRIER_Y, 0.2, 0.5, 12, FX.pw.A, 0.6);
+    sound(220, 0.3, 'triangle', 660, 0.14);
+  },
+  missileHit({ x, y }) {
+    burst(x, y, 0.5, 22, FX.pw.H, 7, 0.45, 0.26, 4); ringAt(x, y, 0.45, 0.2, 1.6, FX.pw.H, 0.35);
+    noise(0.14, 0.16, 900); sound(140, 0.16, 'sawtooth', 60, 0.1);
+  },
+  synergy() { chord(659); setTimeout(() => chord(988), 140); ringAt(paddle.x, paddle.y, 0.4, 0.4, 9, FX.pw.F, 0.8); burst(paddle.x, paddle.y, 0.5, 50, FX.pw.F, 9, 0.8, 0.3, 7); },
+  fever() { chord(784); setTimeout(() => chord(1047), 120); fireworks(3); },
+  finisher({ phase }) { sound(220, phase === 2 ? 0.7 : 0.3, 'sawtooth', phase === 2 ? 1760 : 660, 0.12); },
+  coreBreach({ brick }) {
+    const bonus = 1000 * multiplier(); score += bonus;
+    callout(`CORE BREACH! +${bonus}`, FX.pw.F, 1);
+    ringAt(brick.x, brick.y, 0.4, 0.5, 6, FX.explode, 0.8); ringAt(brick.x, brick.y, 0.7, 0.3, 4.4, FX.hot, 0.6);
+    burst(brick.x, brick.y, 0.5, 120, FX.explode, 13, 0.9, 0.32, 7); fireworks(4);
+    shake = Math.max(shake, 0.7); hitStop = Math.max(hitStop, 0.08); noise(0.7, 0.3, 500);
+  },
+  bossDown() { hitStop = 0.12; shake = 0.8; noise(0.9, 0.3, 400); chord(196, 'sawtooth'); fireworks(8); },
+  stageClear() { chord(523); setTimeout(() => chord(784), 160); fireworks(7); },
+};
+function vfx(name, data = {}) { VFX[name]?.(data); hooks.vfx(name, data); }
+
+// A bold floating callout over the lower arena, and a flash-and-pop on the HUD element that just changed.
+function callout(text, color, y = -4.6) { popup(0, y, text, color, true); }
+function attract(id, color) {
+  const el = typeof id === 'string' ? $(id) : id;
+  if (!el?.animate) return;
+  const c = css(color);
+  el.animate([
+    { transform: 'scale(1)', boxShadow: `0 0 0 0 ${c}00`, backgroundColor: `${c}00` },
+    { transform: 'scale(1.12)', boxShadow: `0 0 26px 6px ${c}`, backgroundColor: `${c}77`, offset: 0.22 },
+    { transform: 'scale(1)', boxShadow: `0 0 0 0 ${c}00`, backgroundColor: `${c}00` },
+  ], { duration: 750, easing: 'ease-out' });
+}
+function bumpCombo(n = 1) {
+  const before = comboTier(combo);
+  combo += n; comboT = COMBO_WINDOW;
+  const after = comboTier(combo);
+  if (after <= before) return;
+  const col = after >= 8 ? FX.pw.F : FX.strike;
+  attract('combo-meter', col);
+  callout(after >= 8 ? 'FEVER ×8!' : `COMBO ×${after}!`, col, -2.4);
+  if (after >= 8) vfx('fever');
+}
+
+// the nearest brick that counts toward the clear (ghosted phase tiles only when asked)
+function nearestBrick(x, y, any = false, skip = null) {
+  let best = null, bd = Infinity;
+  for (const o of world.bricks) {
+    if (!o.alive || o.hits === Infinity || o.brittle || o === skip || (!any && o.ghost)) continue;
+    const d = (o.x - x) ** 2 + (o.y - y) ** 2;
+    if (d < bd) { bd = d; best = o; }
+  }
+  return best;
+}
+// a 3×3-brick blast: breaks everything breakable in reach (the boss takes 2)
+function blast(x, y, k = 1, ball = null) {
+  for (const o of world.bricks) {
+    if (!o.alive || o.hits === Infinity || Math.abs(o.x - x) > 1.6 * k + o.hw || Math.abs(o.y - y) > 0.8 * k + o.hh) continue;
+    if (o.type === 'boss') { hitBrick(world, o, ball); if (o.alive) hitBrick(world, o, ball); }
+    else { if (!(o.shield && o.shield.alive)) o.hits = 1; hitBrick(world, o, ball); }
+  }
+  vfx('nova', { x, y, k });
+}
+
 function applyPowerup(type) {
-  const w = world;
-  if (type === 'E') expandTier = Math.min(3, expandTier + 1);
-  else if (type === 'L') laserTier = Math.min(3, laserTier + 1);
+  if (type === 'P') type = 'W';                          // the old Pierce is now the Meteor Sawblade
+  const w = world, col = FX.pw[type];
+  let label = `${PW_NAME[type]}!`;
+  if (type === 'E') { expandTier = Math.min(3, expandTier + 1); label = expandTier >= 3 ? 'TITAN PADDLE!' : `EXPAND ×${expandTier}!`; }
+  else if (WEAPON_CD[type]) {
+    if (weapon === type) weaponTier = Math.min(3, weaponTier + 1); else { weapon = type; weaponTier = 1; }
+    weaponCd = 0; label = '';
+    attract('act-l', col); callout(`LEFT CLICK: ${PW_NAME[type]} ×${weaponTier}!`, col);
+  }
+  else if (RIGHT_CD[type]) { rightPow = type; rightCd = 0; label = ''; attract('act-r', col); callout(`RIGHT CLICK: ${PW_NAME[type]}!`, col); }
+  else if (MID_CD[type]) { midPow = type; midCd = 0; label = ''; attract('act-m', col); callout(`MIDDLE CLICK: ${PW_NAME[type]}!`, col); }
   else if (type === 'M') {
     if (w.balls.every(b => b.docked)) launchDocked();
     for (const b of [...w.balls]) {
@@ -1174,64 +1459,227 @@ function applyPowerup(type) {
         normalizeBall(c);
         w.balls.push(c);
       }
+      ringAt(b.x, b.y, 0.4, 0.2, 2, col, 0.4); burst(b.x, b.y, 0.4, 24, col, 7, 0.4, 0.26);
     }
   }
-  else if (type === 'P') { w.pierceN = w.pierceT > 0 ? Math.min(3, w.pierceN + 1) : 1; w.pierceT = Math.min(30, w.pierceT + 10); }
   else if (type === 'C') w.catchT = Math.min(40, w.catchT + 15);
-  else if (type === 'B') w.barrier = Math.min(3, w.barrier + 1);
-  else if (type === 'Z') { w.zapN = w.zapT > 0 ? Math.min(3, w.zapN + 1) : 1; w.zapT = Math.min(30, w.zapT + 10); }
-  else if (type === 'S') { w.slowN = w.slowT > 0 ? Math.min(3, w.slowN + 1) : 1; w.slowT = Math.min(30, w.slowT + 10); }
   else if (type === 'D') {
     // hazard: lose an Expand tier, or narrow the base paddle for a while
     if (expandTier > 0) expandTier--; else shrinkT = Math.min(20, shrinkT + SHRINK_TIME);
     recoil = 0.3; shake = Math.max(shake, 0.25);
     sound(220, 0.18, 'square', 110, 0.12); setTimeout(() => sound(165, 0.25, 'square', 82, 0.12), 120);
-    popup(paddle.x, paddle.y + 1, 'SHRINK!', FX.pw.D, true);
+    label = 'SHRINK!';
+  }
+  else if (type === 'G') {
+    // hazard: strips one weapon tier, else one Expand tier, else just jolts the paddle
+    if (weapon) { if (--weaponTier <= 0) weapon = null; attract('act-l', col); label = 'EMP! WEAPON GLITCHED'; }
+    else if (expandTier > 0) { expandTier--; label = 'EMP! PADDLE GLITCHED'; }
+    else label = 'EMP JOLT!';
+    recoil = 0.45; shake = Math.max(shake, 0.3);
+    noise(0.25, 0.2, 4000); sound(1200, 0.3, 'square', 60, 0.1);
+  }
+  else if (type === 'V') {
+    w.sinkT = Math.min(14, w.sinkT + SINK_TIME);
+    sound(160, 0.5, 'sine', 50, 0.2); shake = Math.max(shake, 0.2);
+    label = 'GRAVITY SINK!';
   }
   else if (type === 'F') {
     frenzyT = Math.min(28, frenzyT + FRENZY_TIME);
     for (const b of w.balls) { b.speed = Math.min(b.speed * FRENZY_KICK, FRENZY_SPEED_MAX); if (!b.docked) normalizeBall(b); }
-    popup(paddle.x, paddle.y + 1, 'FRENZY 2×!', FX.pw.F, true);
   }
   else if (type === '+') {
     lives++;
+    fireworks(3);
     for (let i = 0; i < 90; i++) emitP(paddle.x + rr(0.4), 0.4, -paddle.y, rr(2.5), 7 + Math.random() * 5, rr(1.5), FX.rainbow[i % FX.rainbow.length], 0.28, 1.4, -9, 0.5);
   }
-  // pickup wave across the paddle
-  const col = FX.pw[type];
-  ringAt(paddle.x, paddle.y, 0.3, 0.3, 3 + paddle.hw, col, 0.5);
-  for (let i = 0; i < 30; i++) emitP(paddle.x + rr(paddle.hw), 0.35, -paddle.y + rr(0.2), rr(1), 2 + Math.random() * 4, rr(1), col, 0.22, 0.6, -4);
-  if (type !== 'D') chord(523 * (1 + PW_TYPES.indexOf(type) * 0.06));
-  if (!HAZARDS.has(type)) popup(paddle.x, paddle.y + 1, type === 'L' ? `LASER ×${laserTier}!` : `${PW_NAME[type]}!`, col);
+  vfx('pickup', { type });
+  if (pills[type]) attract(pills[type].el, col);
+  if (!HAZARDS.has(type) || type === 'F') chord(523 * (1 + PW_TYPES.indexOf(type) * 0.04));
+  if (label) popup(paddle.x, paddle.y + 1, label, col, HAZARDS.has(type));
 }
-// Power Wave (right click / X): an instant shockwave off the paddle. Every ball in reach above the paddle is
-// blasted upward and overcharged (its next brick hit deals +1 damage, +150); speed unchanged.
-function powerWave() {
-  waveCd = WAVE_CD; waveCount++; strikeFlash = 0.5; recoil = 0.35;
-  sound(55, 0.35, 'sine', 30, 0.35); sound(220, 0.18, 'sawtooth', 880, 0.08); noise(0.14, 0.18, 700);
-  shake = Math.max(shake, 0.3);
-  ringAt(paddle.x, paddle.y, 0.3, paddle.hw * 0.6, paddle.hw + 4.5, FX.strike, 0.5);
-  ringAt(paddle.x, paddle.y + 0.4, 0.4, 0.3, 3.2, FX.paddle, 0.35);
-  for (let i = 0; i < 46; i++) { const a = (Math.random() - 0.5) * 2.6; emitP(paddle.x + rr(paddle.hw), 0.35, -paddle.y, Math.sin(a) * (4 + Math.random() * 4), 3 + Math.random() * 5, -Math.cos(a) * (4 + Math.random() * 5), FX.strike, 0.26, 0.55, -9); }
-  for (const b of world.balls) {
-    if (b.docked || b.y > paddle.y + 4.8 || Math.abs(b.x - paddle.x) > paddle.hw + 2.8) continue;
-    const sp = Math.hypot(b.vx, b.vy) || b.speed;
-    b.vy = Math.max(Math.abs(b.vy), sp * 0.55); b.vx = Math.sign(b.vx || 1) * Math.sqrt(Math.max(0, sp * sp - b.vy * b.vy));
-    normalizeBall(b);
-    b.charged = true; powerStrikeCount++;
-    popup(b.x, b.y + 0.8, 'POWER STRIKE!', FX.strike, true);
-    burst(b.x, b.y, 0.35, 18, FX.strike, 6, 0.4, 0.24, 3);
+
+// Right click / X: the caught ball superpower, instant whenever a ball is flying, then a short recharge.
+let rightFlash = 0, midFlash = 0;
+function fireRight() {
+  if (!rightPow || rightCd > 0) return false;
+  const flying = world.balls.filter(b => !b.docked);
+  if (!flying.length) return false;
+  const col = FX.pw[rightPow];
+  rightCd = RIGHT_CD[rightPow]; rightFlash = 0.5; recoil = 0.3; attract('act-r', col);
+  if (rightPow === 'N') {
+    const cluster = flying.length >= 2;                  // CLUSTER NOVA: wider blasts and a bonus per ball
+    for (const b of flying) blast(b.x, b.y, cluster ? 1.45 : 1, b);
+    if (cluster) { const bonus = 200 * flying.length * multiplier(); score += bonus; callout(`CLUSTER NOVA! +${bonus}`, FX.pw.F); }
+    else callout('NOVA DETONATE!', col);
+  } else if (rightPow === 'W') {
+    world.pierceT = METEOR_TIME;
+    vfx('meteor', { balls: flying }); callout('METEOR SAWBLADE!', col);
+  } else {
+    for (const b of flying) {
+      const t = nearestBrick(b.x, b.y);
+      if (!t) continue;
+      const dx = t.x - b.x, dy = t.y - b.y, l = Math.hypot(dx, dy) || 1;
+      b.vx = dx / l * b.speed; b.vy = dy / l * b.speed; normalizeBall(b);
+      b.charged = 2; b.slamT = 1.5;
+      vfx('slam', { ball: b, target: t });
+    }
+    callout('GRAVITY SLAM!', col);
   }
+  return true;
 }
+// Middle click / C: the caught arena superpower.
+function fireMid() {
+  if (!midPow || midCd > 0) return false;
+  const col = FX.pw[midPow];
+  midCd = MID_CD[midPow]; midFlash = 0.5; attract('act-m', col);
+  if (midPow === 'Z') {
+    const d = o => Math.hypot(o.x - paddle.x, o.y - paddle.y);
+    const hits = world.bricks.filter(o => o.alive && o.hits !== Infinity && !o.brittle && !o.ghost).sort((a, b) => d(a) - d(b)).slice(0, 6);
+    vfx('storm', { x: paddle.x, y: paddle.y + 0.5, hits });
+    for (const o of hits) hitBrick(world, o, null);
+    callout('LIGHTNING STORM!', col);
+  } else if (midPow === 'S') {
+    world.slowT = CHRONO_TIME; world.slowN = 1;
+    vfx('chrono'); callout('CHRONO FREEZE!', col);
+  } else {
+    world.barrier = Math.min(3, world.barrier + 1);
+    vfx('shieldUp'); callout('SHIELD BARRIER!', col);
+  }
+  return true;
+}
+
+// Left click / Z: the caught weapon.
 function fireLasers() {
-  const xs = laserTier >= 2 ? [-0.78, 0, 0.78] : [-0.78, 0.78];
+  const tier = weapon === 'L' ? weaponTier : 1;
+  const xs = tier >= 2 ? [-0.78, 0, 0.78] : [-0.78, 0.78];
   for (const k of xs) {
     const l = world.lasers.find(l => !l.alive);
     if (!l) break;
-    Object.assign(l, { alive: true, x: paddle.x + k * paddle.hw, y: paddle.y + 0.3 });
+    Object.assign(l, { alive: true, x: paddle.x + k * paddle.hw, y: paddle.y + 0.3, vx: 0, vy: LASER_SPEED, dmg: 1, kind: 'L' });
     burst(l.x, l.y, 0.45, 5, FX.laser, 2.5, 0.18, 0.22, 2, 0);
   }
-  sound(laserTier >= 3 ? 1400 : 1100, 0.06, 'sawtooth', 380, 0.05);
+  sound(tier >= 3 ? 1400 : 1100, 0.06, 'sawtooth', 380, 0.05);
+}
+const missiles = Array.from({ length: 12 }, () => ({ alive: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, fin: false }));
+function spawnMissile(x, y, lean, fin) {
+  const m = missiles.find(m => !m.alive);
+  if (!m) return;
+  Object.assign(m, { alive: true, x, y, vx: Math.sin(lean) * 13, vy: Math.cos(lean) * 13, life: 5, fin });
+  burst(x, y, 0.45, 8, FX.pw.H, 3, 0.25, 0.22, 2, 0);
+}
+function fireWeapon() {
+  if (weapon === 'L') fireLasers();
+  else if (weapon === 'H') {
+    for (let i = 0; i < weaponTier; i++) { const k = i - (weaponTier - 1) / 2; spawnMissile(paddle.x + k * 0.7, paddle.y + 0.4, k * 0.5, false); }
+    sound(180, 0.25, 'sawtooth', 520, 0.08); noise(0.12, 0.08, 1200); recoil = 0.15;
+  } else {
+    const n = 3 + weaponTier * 2;                        // 5, 7, 9 shards
+    for (let i = 0; i < n; i++) {
+      const l = world.lasers.find(l => !l.alive);
+      if (!l) break;
+      const a = (i / (n - 1) - 0.5) * 1.1;
+      Object.assign(l, { alive: true, x: paddle.x, y: paddle.y + 0.35, vx: Math.sin(a) * 22, vy: Math.cos(a) * 22, dmg: 2, kind: 'K' });
+    }
+    burst(paddle.x, paddle.y + 0.3, 0.45, 12, FX.pw.K, 5, 0.25, 0.24, 2, 0);
+    sound(700, 0.07, 'square', 160, 0.07); noise(0.06, 0.1, 3000); recoil = 0.2;
+  }
+}
+function missileHit(m, t) {
+  m.alive = false;
+  if (m.fin) { t.shield = null; if (t.type !== 'boss') t.hits = 1; }        // a finisher always lands
+  hitBrick(world, t, null);
+  if (!m.fin && t.alive && !(t.shield && t.shield.alive)) hitBrick(world, t, null);
+  vfx('missileHit', { x: t.x, y: t.y, fin: m.fin });
+  if (!m.fin && (synMask & 2)) blast(t.x, t.y, 1);                          // INFERNO BARRAGE
+}
+function stepMissiles(dt) {
+  for (const m of missiles) {
+    if (!m.alive) continue;
+    m.life -= dt;
+    const t = nearestBrick(m.x, m.y, m.fin);
+    if (t) {
+      const dx = t.x - m.x, dy = t.y - m.y, l = Math.hypot(dx, dy) || 1, acc = (60 + 240 / Math.max(l, 0.5)) * dt;
+      m.vx += dx / l * acc; m.vy += dy / l * acc;
+      const k = (m.fin ? 15 : 13) / (Math.hypot(m.vx, m.vy) || 1);
+      m.vx *= k; m.vy *= k;
+      if ((Math.abs(dx) < t.hw + 0.2 && Math.abs(dy) < t.hh + 0.2) || (m.fin && m.life <= 0)) { missileHit(m, t); continue; }
+    }
+    m.x += m.vx * dt; m.y += m.vy * dt;
+    if (m.life <= 0 || Math.abs(m.x) > ARENA_HALF_W || Math.abs(m.y) > ARENA_HALF_H) { m.alive = false; vfx('missileHit', { x: m.x, y: m.y, fin: m.fin }); }
+  }
+}
+// HOMING SHARDS: scatter pellets bend toward the nearest brick
+function steerShards(dt) {
+  if (!(synMask & 8)) return;
+  for (const l of world.lasers) {
+    if (!l.alive || l.kind !== 'K') continue;
+    const t = nearestBrick(l.x, l.y);
+    if (!t) continue;
+    const dx = t.x - l.x, dy = t.y - l.y, d = Math.hypot(dx, dy) || 1;
+    if (d > 5) continue;
+    l.vx += dx / d * 70 * dt; l.vy += dy / d * 70 * dt;
+    const k = 22 / (Math.hypot(l.vx, l.vy) || 1);
+    l.vx *= k; l.vy *= k;
+  }
+}
+
+// Cross-power synergies, as bits in SYNERGY order.
+const SYNERGY_HINT = ['Laser hits arc lightning to the bricks beside them', 'Every missile explodes in a 3×3 blast', 'Every ball detonates at once, wider, with a bonus', 'Scatter shards bend toward nearby bricks', 'A barrier bounce supercharges the ball'];
+function calcSyn() {
+  return (weapon === 'L' && midPow === 'Z' ? 1 : 0) | (weapon === 'H' && (rightPow === 'N' || rightPow === 'W') ? 2 : 0) | (rightPow === 'N' && world.balls.length >= 2 ? 4 : 0)
+    | (weapon === 'K' && rightPow === 'B' ? 8 : 0) | (expandTier >= 2 && midPow === 'A' ? 16 : 0);
+}
+function checkSyn() {
+  const m = calcSyn(), fresh = m & ~synMask;
+  synMask = m;
+  if (!fresh) return;
+  SYNERGY.forEach((name, i) => {
+    if (!(fresh & (1 << i))) return;
+    const el = $('banner');
+    el.innerHTML = '<small>SYNERGY!</small><b></b><span></span>';
+    el.querySelector('b').textContent = name; pixelize(el.querySelector('b'));
+    el.querySelector('span').textContent = SYNERGY_HINT[i];
+    el.classList.add('syn'); bannerT = 1.9;
+    callout(`SYNERGY: ${name}!`, FX.pw.F, -6.2);
+    attract(pills['y' + i].el, FX.pw.F);
+    vfx('synergy', { name });
+  });
+}
+
+// Endgame rubber-banding: with 3 or fewer bricks left and no boss, a stall locks on, then finishes the level.
+function finisher(dt) {
+  const left = bricksLeft(world), flying = world.balls.some(b => !b.docked), few = left <= 3;
+  world.solidLock = few;                                 // phase tiles stay solid for the cleanup
+  if (flying) sinceKill += dt;
+  const end = left > 0 && !(world.boss && world.boss.alive) && (few || sinceKill >= DRY_LOCK);
+  if (!end) { stalledT = endgameT = 0; finisherPhase = 0; return; }
+  if (flying) { stalledT += dt; endgameT += dt; }
+  const phase = Math.max(finisherPhase, sinceKill >= DRY_OVERDRIVE || (few && (stalledT >= FINISH_OVERDRIVE || endgameT >= FINISH_HARD)) ? 2 : sinceKill >= DRY_LOCK || stalledT >= FINISH_LOCK ? 1 : 0);
+  if (phase > finisherPhase) {
+    if (finisherPhase < 1) for (const o of world.bricks) if (o.alive && o.type === 'gold') { o.hits = o.maxHits = 1; o.brittle = true; o.flash = 1; }   // gold cracks: one hit breaks it
+    callout(phase === 2 ? 'FINISHER OVERDRIVE!' : 'LOCK-ON!', FX.pw.F, -2.4);
+    vfx('finisher', { phase });
+    finisherPhase = phase; finisherCd = 0;
+  }
+  if (_stall && finisherPhase < 2) for (const o of world.bricks) if (o.alive && o.hits !== Infinity && !o.brittle) o.ghost = true;   // test helper: the ball cannot finish it
+  if (finisherPhase >= 1 && (reticleT -= dt) <= 0) {
+    reticleT = 0.45;
+    for (const o of world.bricks) if (o.alive && o.hits !== Infinity && !o.brittle) ringAt(o.x, o.y, 0.6, 1.5, 0.5, FX.lost, 0.42);
+  }
+  if (finisherPhase === 2 && (finisherCd -= dt) <= 0) {
+    finisherCd = 2.5;
+    spawnMissile(paddle.x - 0.5, paddle.y + 0.4, -0.5, true); spawnMissile(paddle.x + 0.5, paddle.y + 0.4, 0.5, true);
+    sound(260, 0.3, 'sawtooth', 780, 0.1);
+  }
+}
+// finisher magnetism: paddle and wall bounces lean toward the nearest brick left
+function magnet(b) {
+  if (finisherPhase < 1 || b.docked) return;
+  const t = nearestBrick(b.x, b.y, true);
+  if (!t) return;
+  const dx = t.x - b.x, dy = t.y - b.y, l = Math.hypot(dx, dy) || 1, k = 0.3;
+  b.vx = b.vx * (1 - k) + dx / l * b.speed * k; b.vy = b.vy * (1 - k) + dy / l * b.speed * k;
+  normalizeBall(b);
 }
 
 // ---- world events: sound, effects, drops ----------------------------------------
@@ -1240,8 +1688,9 @@ function brickColor(br) {
   return brickColors[br.type];
 }
 function onWorldEvent(type, data) {
+  hooks.vfx(type, data);
   if (type === 'paddle') {
-    combo = 0;
+    _apAim = rr(0.85); magnet(data.ball);
     sound(196 + Math.abs(data.offset) * 120, 0.09, 'triangle', 294, 0.2);
     noise(0.03, 0.06, 1500);
     const b = data.ball;
@@ -1251,25 +1700,32 @@ function onWorldEvent(type, data) {
   } else if (type === 'wall') {
     sound(1500, 0.025, 'sine', 1300, 0.05);
     const b = data.ball;
+    magnet(b);
     ringAt(b.x + data.side * BALL_RADIUS, b.y + (data.side ? 0 : BALL_RADIUS), 0.3, 0.1, 0.9, FX.wall, 0.3);
     burst(b.x, b.y, 0.3, 6, FX.wall, 3, 0.3, 0.16, 1.5);
   } else if (type === 'brick') {
     const { brick, destroyed } = data;
     const col = brickColor(brick);
+    if (brick.hits !== Infinity && !brick.brittle) { bumpCombo(); stalledT = 0; }
     if (destroyed) {
-      combo++;
+      if (!brick.brittle) sinceKill = 0;
+      if (brick.type === 'phase' && brick.peak) {         // broken at its charged peak
+        const bonus = 150 * multiplier(); score += bonus; bumpCombo(2);
+        popup(brick.x, brick.y + 0.7, `PEAK! +${bonus}`, FX.pw.F, true);
+        burst(brick.x, brick.y, 0.5, 30, FX.pw.F, 9, 0.5, 0.26, 5); ringAt(brick.x, brick.y, 0.4, 0.2, 2.2, FX.pw.F, 0.4);
+        vfx('phasePeak', { brick });
+      }
       score += BRICK_TYPES[brick.type].points * multiplier();
       note(Math.min(combo, 19), 0.08, 'square', 0.07);
       shards(brick.x, brick.y, brick.type === 'boss' ? 60 : 18 + Math.floor(Math.random() * 6), col, brick.type === 'boss' ? 9 : 5);
       burst(brick.x, brick.y, 0.4, brick.type === 'boss' ? 160 : 14, col, brick.type === 'boss' ? 12 : 6, 0.6, 0.24);
       ringAt(brick.x, brick.y, 0.3, 0.3, brick.type === 'boss' ? 9 : 1.6, col, 0.45);
-      if (brick.type === 'boss') { hitStop = 0.12; shake = 0.8; noise(0.9, 0.3, 400); chord(196, 'sawtooth'); fireworks(8); }
+      if (brick.type === 'boss') vfx('bossDown', { brick });
       // drops: the brick's own chance, and a pity drop after PITY dry kills
       const drop = rollDrop(brick);
       if (drop) spawnCapsule(brick.x, brick.y, drop);
       const pts = BRICK_TYPES[brick.type].points * multiplier();
       popup(brick.x, brick.y, `+${pts}`, col, brick.type === 'boss');
-      if (combo > 0 && combo % 5 === 0) popup(brick.x, brick.y + 0.8, `${multiplier()}× COMBO!`, FX.strike, true);
       hooks.brickDestroyed(brick, data.ball);
     } else if (brick.hits === Infinity) {
       sound(1760, 0.08, 'sine', 1660, 0.07);
@@ -1298,7 +1754,21 @@ function onWorldEvent(type, data) {
     burst(b.x, b.y, 0.4, 60, FX.explode, 10, 0.7, 0.3, 5);
     burst(b.x, b.y, 0.4, 24, FX.hot, 5, 0.5, 0.35, 2);
     shards(b.x, b.y, 12, FX.explode, 8);
-  } else if (type === 'nova') {
+    if (b.blast) vfx('coreBreach', { brick: b });
+  } else if (type === 'overload') {
+    const g = data.brick;
+    for (const o of world.bricks) if (o.shield === g) boltAt(g.x, g.y, o.x, o.y, FX.shield);
+    ringAt(g.x, g.y, 0.4, 0.3, 3.4, FX.shield, 0.5); burst(g.x, g.y, 0.5, 40, FX.shield, 9, 0.6, 0.28, 5);
+    popup(g.x, g.y + 0.8, 'OVERLOAD!', FX.shield, true); noise(0.25, 0.2, 3000); sound(990, 0.3, 'sawtooth', 110, 0.1);
+  } else if (type === 'prism') {
+    const b = data.brick, c = brickColors.prism;
+    for (const [dx, dy] of [[-3.2, 0], [3.2, 0], [0, 1.5]]) boltAt(b.x, b.y, b.x + dx, b.y + dy, c);
+    ringAt(b.x, b.y, 0.4, 0.2, 2.4, c, 0.4); burst(b.x, b.y, 0.45, 26, c, 9, 0.45, 0.24);
+    sound(1320, 0.18, 'triangle', 2640, 0.08);
+  } else if (type === 'phase2') {
+    callout('PHASE 2!', FX.orb, -1); shake = Math.max(shake, 0.5);
+    ringAt(data.boss.x, data.boss.y, 0.6, 0.5, 8, FX.orb, 0.7); sound(110, 0.6, 'sawtooth', 440, 0.14);
+  } else if (type === 'saw') {
     ringAt(data.x, data.y, 0.35, 0.3, data.r + 0.6, FX.pierce, 0.35);
     burst(data.x, data.y, 0.4, 12, FX.pierce, 5, 0.35, 0.22);
   } else if (type === 'zap') {
@@ -1306,7 +1776,7 @@ function onWorldEvent(type, data) {
     sound(2400, 0.05, 'sawtooth', 600, 0.04);
     burst(data.x1, data.y1, 0.4, 6, FX.zap, 4, 0.25, 0.18);
   } else if (type === 'bumper') {
-    combo++;
+    bumpCombo();
     score += 25 * multiplier();
     sound(330 + Math.min(combo, 12) * 40, 0.12, 'triangle', 880, 0.12);
     const bp = data.bumper;
@@ -1314,7 +1784,10 @@ function onWorldEvent(type, data) {
     burst(data.ball.x, data.ball.y, 0.35, 20, FX.bumper, 6, 0.4, 0.22);
   } else if (type === 'warp') {
     sound(220, 0.25, 'sine', 1200, 0.1);
-    for (const [x, y] of [[data.x0, data.y0], [data.x1, data.y1]]) { ringAt(x, y, 0.35, 0.2, 2.2, FX.portal, 0.45); burst(x, y, 0.35, 18, FX.portal, 5, 0.45, 0.22); }
+    const pc = FX.portalPair[(data.pair ?? 0) % 2];
+    bumpCombo(); score += 50 * multiplier();             // threading a portal keeps the streak alive
+    boltAt(data.x0, data.y0, data.x1, data.y1, pc); boltAt(data.x0, data.y0, data.x1, data.y1, pc);   // the warp beam, in the pair's colour
+    for (const [x, y] of [[data.x0, data.y0], [data.x1, data.y1]]) { ringAt(x, y, 0.35, 0.2, 2.2, pc, 0.45); burst(x, y, 0.35, 18, pc, 5, 0.45, 0.22); }
   } else if (type === 'catch') {
     sound(520, 0.06, 'sine', 780, 0.08);
     ringAt(data.ball.x, data.ball.y, 0.3, 0.1, 0.9, FX.pw.C, 0.3);
@@ -1323,13 +1796,25 @@ function onWorldEvent(type, data) {
     noise(0.15, 0.12, 2500);
     shake = Math.max(shake, 0.2);
     const b = data.ball;
-    for (let i = 0; i < 44; i++) emitP(b.x + rr(0.6), 0.25, -BARRIER_Y, rr(5), 1 + Math.random() * 6, -Math.random() * 4, FX.pw.B, 0.26, 0.6, -8);
-    ringAt(b.x, BARRIER_Y, 0.2, 0.3, 3, FX.pw.B, 0.45);
+    for (let i = 0; i < 44; i++) emitP(b.x + rr(0.6), 0.25, -BARRIER_Y, rr(5), 1 + Math.random() * 6, -Math.random() * 4, FX.pw.A, 0.26, 0.6, -8);
+    ringAt(b.x, BARRIER_Y, 0.2, 0.3, 3, FX.pw.A, 0.45);
+    if (synMask & 16) { b.charged = (b.charged || 0) + 1; b.slamT = 3; bumpCombo(2); callout('FORTRESS SURGE!', FX.pw.F, -6.2); }
   } else if (type === 'regen') {
     sound(440, 0.15, 'sine', 660, 0.05);
     ringAt(data.brick.x, data.brick.y, 0.35, 1.4, 0.2, FX.regen, 0.4);
   } else if (type === 'laserHit') {
-    burst(data.x, data.y, 0.45, 8, FX.laser, 4, 0.25, 0.18);
+    burst(data.x, data.y, 0.45, 8, data.kind === 'K' ? FX.pw.K : FX.laser, 4, 0.25, 0.18);
+    if (data.brick && data.kind === 'L' && (synMask & 1)) {   // ARC CANNON: the hit arcs to 1–2 neighbours
+      let from = data.brick;
+      for (let n = 0; n < 2; n++) {
+        const o = nearestBrick(from.x, from.y, false, from);
+        if (!o || o === data.brick || Math.hypot(o.x - from.x, o.y - from.y) > 2.8) break;
+        boltAt(from.x, from.y, o.x, o.y, FX.pw.Z); burst(o.x, o.y, 0.4, 8, FX.pw.Z, 4, 0.25, 0.18);
+        hitBrick(world, o, null);
+        from = o;
+      }
+      sound(2400, 0.05, 'sawtooth', 600, 0.04);
+    }
   } else if (type === 'orb') {
     sound(140, 0.4, 'sawtooth', 260, 0.08);
   } else if (type === 'orbPop') {
@@ -1358,7 +1843,7 @@ function onWorldEvent(type, data) {
   }
 }
 world.emit = onWorldEvent;
-const multiplier = () => (1 + Math.min(4, Math.floor(combo / 5))) * (frenzyT > 0 ? 2 : 1);
+const multiplier = () => comboTier(combo) * (frenzyT > 0 ? 2 : 1);   // up to ×8 FEVER, ×16 in a Frenzy
 
 // ---- build ----------------------------------------------------------------------
 function mix(a, b, t) { return new THREE.Color(a).lerp(new THREE.Color(b), t); }
@@ -1424,7 +1909,11 @@ function build() {
     regen: fx(PALETTE.green), laser: fx(PALETTE.red), orb: fx(PALETTE.red), lost: fx(PALETTE.red), trail: fx(PALETTE.cyan), chrono: fx(PALETTE.magenta),
     thrust: fx(PALETTE.orange), strike: fx(PALETTE.yellow), magnet: fx(PALETTE.green), dust: DARK ? mix(PALETTE.muted, PALETTE.foreground, 0.4) : mix(PALETTE.muted, PALETTE.background, 0.1),
   });
-  FX.pw = { E: fx(PALETTE.blue), L: fx(PALETTE.red), M: fx(PALETTE.cyan), P: fx(PALETTE.orange), C: fx(PALETTE.green), B: fx(PALETTE.accent), Z: fx(PALETTE.yellow), S: fx(PALETTE.magenta), '+': fx(PALETTE.green), D: fx(mix(PALETTE.red, PALETTE.foreground, DARK ? 0 : 0.2)), F: fx(mix(PALETTE.yellow, PALETTE.orange, 0.35)) };
+  const gold = mix(PALETTE.yellow, PALETTE.orange, 0.35);
+  FX.pw = { E: fx(PALETTE.cyan), L: fx(PALETTE.red), H: fx(PALETTE.orange), K: fx(PALETTE.yellow), M: fx(mix(PALETTE.cyan, PALETTE.foreground, 0.4)), N: fx(PALETTE.orange), W: fx(mix(PALETTE.orange, PALETTE.red, 0.4)),
+    B: fx(PALETTE.magenta), Z: fx(mix(PALETTE.cyan, PALETTE.foreground, 0.5)), S: fx(mix(PALETTE.blue, PALETTE.foreground, 0.35)), A: fx(PALETTE.green), C: fx(mix(PALETTE.green, PALETTE.cyan, 0.5)), '+': fx(PALETTE.green),
+    D: fx(mix(PALETTE.red, PALETTE.foreground, DARK ? 0 : 0.2)), G: fx(PALETTE.red), V: fx(mix(PALETTE.red, PALETTE.magenta, 0.4)), F: fx(gold) };
+  FX.portalPair = [fx(PALETTE.cyan), fx(PALETTE.magenta)];   // both mouths of a pair share one colour
 
   const outer = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshBasicMaterial({ color: PALETTE.background }));
   outer.rotation.x = -Math.PI / 2;
@@ -1508,6 +1997,7 @@ function build() {
     gold: new THREE.Color(PALETTE.yellow), explosive: new THREE.Color(PALETTE.red),
     generator: new THREE.Color(PALETTE.blue), regen: new THREE.Color(PALETTE.green),
     plate: mix(PALETTE.foreground, PALETTE.magenta, 0.45), boss: new THREE.Color(PALETTE.red),
+    prism: mix(PALETTE.cyan, PALETTE.foreground, 0.45), phase: new THREE.Color(PALETTE.magenta), gate: new THREE.Color(PALETTE.red),
   };
   // brick faces, crack stages and the ornate chamfered gold, drawn once
   brickTex.standard = canvasTex(128, 48, (g, w, h) => brickFace(g, w, h));
@@ -1542,12 +2032,18 @@ function build() {
     for (let x = 18; x < w - 12; x += 16) for (let y = 18; y < h - 14; y += 12) { g.beginPath(); for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; g.lineTo(x + Math.cos(a) * 5, y + Math.sin(a) * 5); } g.closePath(); g.stroke(); }
   }));
 
+  brickTex.prism = canvasTex(128, 48, (g, w, h) => brickFace(g, w, h, g => {
+    g.fillStyle = '#ffffff'; g.strokeStyle = '#2a2a2a'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(w / 2, 9); g.lineTo(w / 2 + 20, h - 10); g.lineTo(w / 2 - 20, h - 10); g.closePath(); g.fill(); g.stroke();
+    for (const [x0, x1] of [[w / 2 - 24, 14], [w / 2 + 24, w - 14]]) { g.beginPath(); g.moveTo(x0, h / 2); g.lineTo(x1, h / 2); g.stroke(); }
+  }));
   // bricks: one InstancedMesh per face texture; per-instance colour, and a per-instance glow that scales the emissive
   const brickGeo = new THREE.BoxGeometry(BRICK_W, 0.5, BRICK_H);
-  const buckets = { standard: brickTex.standard, armor0: brickTex.armor[0], armor1: brickTex.armor[1], armor2: brickTex.armor[2], gold: brickTex.gold, explosive: brickTex.explosive, generator: brickTex.generator, regen: brickTex.regen };
+  const buckets = { standard: brickTex.standard, armor0: brickTex.armor[0], armor1: brickTex.armor[1], armor2: brickTex.armor[2], gold: brickTex.gold, explosive: brickTex.explosive, generator: brickTex.generator, regen: brickTex.regen, prism: brickTex.prism, ghost: brickTex.standard };
   for (const [key, tex] of Object.entries(buckets)) {
     const armor = key.startsWith('armor');
     const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: '#ffffff', metalness: key === 'gold' ? 0.45 : armor ? 0.5 : 0.1, roughness: key === 'gold' ? 0.22 : 0.45 });
+    if (key === 'ghost') { mat.transparent = true; mat.opacity = 0.22; mat.depthWrite = false; }   // a phased-out tile or an open gate
     mat.onBeforeCompile = sh => {
       sh.vertexShader = sh.vertexShader.replace('void main() {', 'attribute float aGlow; varying float vGlow;\nvoid main() { vGlow = aGlow;');
       sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying float vGlow;\nvoid main() {')
@@ -1581,9 +2077,9 @@ function build() {
   orbInst = instPool(orbGeo, orbMat, world.orbs.length);
 
   // portals, bumpers, rail tracks
-  const portalGeo = new THREE.TorusGeometry(0.55, 0.09, 10, 36).rotateX(Math.PI / 2), discGeo = new THREE.CircleGeometry(0.5, 6).rotateX(-Math.PI / 2);
+  const portalGeo = new THREE.TorusGeometry(0.55, 0.09, 10, 36).rotateX(Math.PI / 2), discGeo = new THREE.CircleGeometry(0.46, 3).rotateX(-Math.PI / 2);   // a spinning chevron
   for (let i = 0; i < 4; i++) {
-    const col = i % 2 ? PALETTE.magenta : PALETTE.cyan;
+    const col = i >> 1 ? PALETTE.magenta : PALETTE.cyan;   // meshes 0,1 are pair 0 (cyan A and B); 2,3 are pair 1 (magenta A and B)
     const g = new THREE.Group();
     g.add(new THREE.Mesh(portalGeo, new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: DARK ? 1.2 : 0.4 })));
     const disc = new THREE.Mesh(discGeo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: DARK ? 0.45 : 0.3, blending: DARK ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: false }));
@@ -1607,34 +2103,17 @@ function build() {
   laserInst = instPool(laserGeo, laserMat, world.lasers.length);
   const barGeo = new THREE.BoxGeometry(W * 2, 0.07, 0.08);
   for (let i = 0; i < 3; i++) {
-    const m = new THREE.Mesh(barGeo, new THREE.MeshStandardMaterial({ color: PALETTE.accent, emissive: PALETTE.accent, emissiveIntensity: DARK ? 1.2 : 0.4, transparent: true, opacity: 0.9 }));
+    const m = new THREE.Mesh(barGeo, new THREE.MeshStandardMaterial({ color: PALETTE.green, emissive: PALETTE.green, emissiveIntensity: DARK ? 1.4 : 0.45, transparent: true, opacity: 0.9 }));
     m.position.set(0, 0.12 + i * 0.1, -BARRIER_Y + i * 0.14); m.visible = false; scene.add(m); barrierMeshes.push(m);
   }
 
-  // capsules: rotating pills with a CanvasTexture letter and a band pattern per type
-  const capGeo = new THREE.CapsuleGeometry(0.24, 0.62, 6, 16).rotateZ(Math.PI / 2);
-  PW_TYPES.forEach((t, idx) => {
-    const tex = canvasTex(256, 128, (g, w, h) => {
-      g.fillStyle = css(FX.pw[t]); g.fillRect(0, 0, w, h);
-      g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(0, h * 0.18, w, h * 0.12);
-      if (t === 'D') {           // warning band: diagonal hazard stripes and down-chevrons
-        g.fillStyle = css(PALETTE.yellow); g.fillRect(0, 0, w, h * 0.3); g.fillRect(0, h * 0.7, w, h * 0.3);
-        g.fillStyle = css(DARK ? PALETTE.background : PALETTE.foreground);
-        for (let x = -h; x < w + h; x += 32) for (const y0 of [0, h * 0.7]) { g.beginPath(); g.moveTo(x, y0 + h * 0.3); g.lineTo(x + 14, y0 + h * 0.3); g.lineTo(x + 14 + h * 0.3, y0); g.lineTo(x + h * 0.3, y0); g.fill(); }
-      } else if (t === 'F') {    // gold double chevrons
-        g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 7;
-        for (let x = 12; x < w; x += 40) for (const dy of [0, 0]) { g.beginPath(); g.moveTo(x, h * 0.08); g.lineTo(x + 14, h * 0.2); g.lineTo(x, h * 0.32); g.moveTo(x, h * 0.68); g.lineTo(x + 14, h * 0.8); g.lineTo(x, h * 0.92); g.stroke(); }
-      } else { g.fillStyle = 'rgba(0,0,0,0.3)'; for (let b = 0; b < 1 + idx % 3; b++) g.fillRect(0, h * (0.72 + b * 0.08), w, h * 0.04); }
-      g.font = 'bold 76px ui-monospace, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      for (const x of [w * 0.25, w * 0.75]) {
-        g.lineWidth = 10; g.strokeStyle = css(DARK ? PALETTE.background : PALETTE.foreground); g.strokeText(t, x, h * 0.54);
-        g.fillStyle = css(DARK ? '#ffffff' : PALETTE.background); g.fillText(t, x, h * 0.54);
-      }
-    });
-    tex.wrapS = THREE.RepeatWrapping;
-    capsuleMats[t] = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: '#ffffff', emissiveIntensity: DARK ? 0.45 : 0.08, roughness: 0.25, metalness: 0.2 });
-  });
-  for (const c of capsules) { c.mesh = new THREE.Mesh(capGeo, capsuleMats.E); c.mesh.castShadow = true; c.mesh.visible = false; scene.add(c.mesh); }
+  buildPickups();
+  missileInst = instPool(new THREE.ConeGeometry(0.15, 0.62, 8).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: PALETTE.orange, emissive: PALETTE.orange, emissiveIntensity: DARK ? 1.6 : 0.5 }), missiles.length);
+  pelletInst = instPool(new THREE.OctahedronGeometry(0.17, 0), new THREE.MeshStandardMaterial({ color: PALETTE.yellow, emissive: PALETTE.yellow, emissiveIntensity: DARK ? 1.8 : 0.5, flatShading: true }), world.lasers.length);
+  wellMesh = new THREE.Group();
+  const wellMat = new THREE.MeshStandardMaterial({ color: PALETTE.magenta, emissive: PALETTE.magenta, emissiveIntensity: DARK ? 1.3 : 0.4, transparent: true, opacity: 0.85 });
+  for (const r of [0.5, 1.1, 1.8]) wellMesh.add(new THREE.Mesh(new THREE.TorusGeometry(r, 0.05, 6, 40, Math.PI * 1.5).rotateX(Math.PI / 2), wellMat));
+  wellMesh.visible = false; scene.add(wellMesh);
 
   // particle pool: one Points cloud, per-particle colour, size and fade
   pGeo = new THREE.BufferGeometry();
@@ -1710,12 +2189,14 @@ function build() {
     composer.addPass(new THREE.OutputPass());
   }
 
-  // HUD stack pills, one per lasting power-up
-  for (const t of ['E', 'L', 'B', 'P', 'C', 'Z', 'S', 'D', 'F']) {
+  // HUD stack cards: one per lasting effect and one badge per live synergy; a symbol and a colour, never a letter to memorize
+  const PILLS = { E: ['↔', 'EXPAND'], C: ['∪', 'CATCH'], W: ['✹', 'METEOR'], S: ['❄', 'CHRONO'], A: ['▂', 'BARRIER'], V: ['▼', 'SINK'], D: ['×', 'SHRINK'], F: ['2×', 'FRENZY'] };
+  SYNERGY.forEach((name, i) => { PILLS['y' + i] = ['★', name]; });
+  for (const [t, [glyph, name]] of Object.entries(PILLS)) {
     const el = document.createElement('span');
-    el.className = 'pill';
-    el.style.setProperty('--pc', css(FX.pw[t]));
-    el.innerHTML = `<b>${t}</b><i>${t === 'S' ? 'CHRONO' : t === 'Z' ? 'CHAIN-ZAP' : t === 'F' ? 'FRENZY' : PW_NAME[t]}</i><em></em><u><s></s></u>`;
+    el.className = t[0] === 'y' ? 'pill syn' : 'pill';
+    el.style.setProperty('--pc', css(t[0] === 'y' ? FX.pw.F : FX.pw[t]));
+    el.innerHTML = `<b>${glyph}</b><i>${name}</i><em></em><u><s></s></u>`;
     el.hidden = true;
     $('powers').append(el);
     pills[t] = { el, label: el.querySelector('em'), bar: el.querySelector('s'), text: '' };
@@ -1730,6 +2211,138 @@ function build() {
   }
 }
 const pills = {};
+
+// ---- pickups: sculpted, animated models that show what they do. Every geometry and material is made once here;
+// each of the 4 capsule slots owns one model per type, and animating them allocates nothing. ----
+let pickupModels = [], missileInst, pelletInst, wellMesh;
+function buildPickups() {
+  const P = PALETTE, PI = Math.PI;
+  const G = {
+    box: new THREE.BoxGeometry(1, 1, 1), ball: new THREE.SphereGeometry(0.5, 14, 10), cone: new THREE.ConeGeometry(0.5, 1, 10), ring: new THREE.TorusGeometry(0.5, 0.06, 8, 28),
+    arc: new THREE.TorusGeometry(0.5, 0.1, 8, 20, PI), octa: new THREE.OctahedronGeometry(0.5, 0), cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 12), pill: new THREE.CapsuleGeometry(0.5, 1.6, 4, 12).rotateZ(PI / 2),
+  };
+  const zig = new THREE.Shape();
+  [[0.12, 0.6], [-0.32, -0.06], [-0.04, -0.06], [-0.16, -0.6], [0.32, 0.1], [0.04, 0.1]].forEach(([x, y], i) => i ? zig.lineTo(x, y) : zig.moveTo(x, y));
+  G.bolt = new THREE.ExtrudeGeometry(zig, { depth: 0.16, bevelEnabled: false }).translate(0, 0, -0.08);
+  const mats = new Map();
+  const M = (c, glow = 1) => {
+    const key = css(c) + glow;
+    if (!mats.has(key)) mats.set(key, new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: (DARK ? 0.95 : 0.3) * glow, roughness: 0.3, metalness: 0.3, flatShading: true }));
+    return mats.get(key);
+  };
+  const white = mix(P.foreground, P.cyan, 0.15), steel = mix(P.muted, P.foreground, 0.5), dark = mix(P.background, P.red, DARK ? 0.22 : 0.6), crimson = mix(P.red, P.background, 0.2);
+  const gold = mix(P.yellow, P.orange, 0.35), teal = mix(P.green, P.cyan, 0.5), ice = mix(P.blue, P.foreground, 0.45);
+  const part = (g, geo, mat, x = 0, y = 0, sx = 1, sy = sx, sz = sx, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, 0); m.scale.set(sx, sy, sz); m.rotation.z = rz; g.add(m); return m; };
+  // the shared look of danger: a dark core, a ring of crimson spikes that spins, a red warning ring that pulses
+  const hazard = g => {
+    part(g, G.ball, M(dark, 0.25), 0, 0, 0.56);
+    const spikes = new THREE.Group(); g.add(spikes);
+    for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2; part(spikes, G.cone, M(crimson, 1.3), Math.cos(a) * 0.42, Math.sin(a) * 0.42, 0.16, 0.34, 0.16, a - PI / 2); }
+    const ring = part(g, G.ring, M(P.red, 1.6), 0, 0, 1.25);
+    return t => { spikes.rotation.z = t * 3; ring.scale.setScalar(1.15 + 0.2 * Math.sin(t * 9)); };
+  };
+  const MAKE = {
+    E(g) {            // a double-ended arrow that stretches outward
+      part(g, G.box, M(P.cyan), 0, 0, 0.56, 0.16, 0.16);
+      part(g, G.cone, M(white), -0.44, 0, 0.34, 0.34, 0.34, PI / 2); part(g, G.cone, M(white), 0.44, 0, 0.34, 0.34, 0.34, -PI / 2);
+      return t => { g.scale.x = 1 + 0.32 * (0.5 + 0.5 * Math.sin(t * 6)); };
+    },
+    L(g) {            // a twin-barrel blaster with glowing tips
+      part(g, G.box, M(steel, 0.3), 0, -0.3, 0.62, 0.2, 0.24);
+      const tips = [-0.17, 0.17].map(x => { part(g, G.cyl, M(steel, 0.3), x, 0.05, 0.15, 0.6, 0.15); return part(g, G.ball, M(P.red, 1.8), x, 0.4, 0.22); });
+      return t => { tips[0].scale.setScalar(0.2 + 0.08 * Math.sin(t * 12)); tips[1].scale.setScalar(0.2 + 0.08 * Math.cos(t * 12)); };
+    },
+    H(g) {            // a finned rocket spinning on its axis
+      part(g, G.cyl, M(P.orange), 0, 0, 0.22, 0.58, 0.22); part(g, G.cone, M(white), 0, 0.45, 0.22, 0.32, 0.22);
+      part(g, G.box, M(P.red), 0, -0.26, 0.56, 0.2, 0.05); part(g, G.box, M(P.red), 0, -0.26, 0.05, 0.2, 0.56);
+      const flame = part(g, G.cone, M(P.yellow, 1.8), 0, -0.48, 0.16, 0.3, 0.16, PI);
+      g.rotation.z = -0.5;
+      return t => { g.rotation.y = t * 5; flame.scale.y = 0.24 + 0.14 * Math.sin(t * 30); };
+    },
+    K(g) {            // a three-prong starburst blaster
+      part(g, G.ball, M(steel, 0.3), 0, -0.3, 0.3);
+      const prongs = [-0.65, 0, 0.65].map(a => part(g, G.cone, M(P.yellow, 1.5), Math.sin(a) * 0.3, -0.3 + Math.cos(a) * 0.3, 0.2, 0.56, 0.2, -a));
+      return t => { prongs.forEach((m, i) => { m.scale.y = 0.5 + 0.16 * Math.sin(t * 9 + i * 2); }); };
+    },
+    M(g) {            // three orbs circling each other
+      const orbs = [P.cyan, white, P.cyan].map(c => part(g, G.ball, M(c, 1.4), 0, 0, 0.3));
+      return t => { orbs.forEach((m, i) => { const a = t * 4 + i * PI * 2 / 3; m.position.set(Math.cos(a) * 0.3, Math.sin(a) * 0.3, Math.sin(a * 2) * 0.12); }); };
+    },
+    N(g) {            // a spiked star core with an expanding ring
+      const a = part(g, G.octa, M(P.orange, 1.6), 0, 0, 0.62), b = part(g, G.octa, M(P.yellow, 1.6), 0, 0, 0.62, 0.62, 0.62, PI / 4);
+      const ring = part(g, G.ring, M(P.red, 1.5), 0, 0, 1);
+      return t => { const k = 1 + 0.16 * Math.sin(t * 10); a.scale.setScalar(0.62 * k); b.scale.setScalar(0.62 / k); a.rotation.y = t * 2; ring.scale.setScalar(0.5 + ((t * 1.3) % 1) * 0.95); };
+    },
+    W(g) {            // a toothed saw ring
+      part(g, G.ring, M(P.orange, 1.5), 0, 0, 0.72); part(g, G.ball, M(P.yellow, 1.6), 0, 0, 0.2);
+      for (let i = 0; i < 8; i++) { const a = i / 8 * PI * 2; part(g, G.cone, M(mix(P.orange, P.red, 0.5), 1.4), Math.cos(a) * 0.44, Math.sin(a) * 0.44, 0.15, 0.3, 0.15, a - PI / 2 - 0.7); }
+      return t => { g.rotation.z = -t * 9; };
+    },
+    B(g) {            // a dense orb inside tilted gravity rings
+      part(g, G.ball, M(P.magenta, 1.2), 0, 0, 0.46);
+      const r1 = part(g, G.ring, M(white, 1.2), 0, 0, 0.95), r2 = part(g, G.ring, M(P.magenta, 1.6), 0, 0, 0.72);
+      return t => { r1.rotation.set(1.1, t * 3, 0); r2.rotation.set(t * 4, 0.6, 0); };
+    },
+    Z(g) {            // a crackling bolt
+      const bolt = part(g, G.bolt, M(mix(P.cyan, P.foreground, 0.5), 1.9));
+      return t => { bolt.rotation.z = Math.sin(t * 23) * 0.22; bolt.scale.setScalar(Math.sin(t * 37) > 0.3 ? 1.18 : 1); };
+    },
+    S(g) {            // an hourglass inside clockwork rings
+      part(g, G.cone, M(ice, 1.3), 0, 0.2, 0.4, 0.4, 0.4, PI); part(g, G.cone, M(ice, 1.3), 0, -0.2, 0.4, 0.4, 0.4);
+      const r1 = part(g, G.ring, M(white, 1.2), 0, 0, 1.05), r2 = part(g, G.ring, M(P.blue, 1.4), 0, 0, 0.85);
+      return t => { r1.rotation.z = t * 2; r1.rotation.x = 0.5; r2.rotation.y = t * 3; };
+    },
+    A(g) {            // a curved shield arc
+      const a = part(g, G.arc, M(P.green, 1.5), 0, -0.2, 1.05), b = part(g, G.arc, M(white, 1), 0, -0.2, 0.62);
+      return t => { const k = 1 + 0.13 * Math.sin(t * 6); a.scale.setScalar(1.05 * k); b.scale.setScalar(0.62 / k); };
+    },
+    C(g) {            // a magnetic clamp closing on a ball
+      part(g, G.arc, M(teal, 1.3), 0, 0, 0.8, 0.8, 0.8, PI);
+      part(g, G.box, M(P.red, 1.2), -0.4, 0.14, 0.2, 0.26, 0.2); part(g, G.box, M(white, 1.2), 0.4, 0.14, 0.2, 0.26, 0.2);
+      const ball = part(g, G.ball, M(white, 1.3), 0, 0.3, 0.2);
+      return t => { ball.position.y = 0.42 - 0.3 * Math.abs(Math.sin(t * 4)); g.scale.x = 1 - 0.1 * Math.abs(Math.sin(t * 4)); };
+    },
+    '+'(g) {          // a mini paddle with a spare ball bouncing on it
+      part(g, G.pill, M(P.accent, 1.1), 0, -0.24, 0.27, 0.2, 0.2); part(g, G.box, M(P.cyan, 1.6), 0, -0.14, 0.4, 0.05, 0.1);
+      const ball = part(g, G.ball, M(P.green, 1.7), 0, 0.2, 0.3);
+      return t => { ball.position.y = 0.1 + 0.32 * Math.abs(Math.sin(t * 5)); };
+    },
+    D(g) {            // danger: spikes crushing inward
+      const base = hazard(g);
+      const jaws = [-1, 1].map(s => part(g, G.cone, M(P.yellow, 1.5), s * 0.6, 0, 0.3, 0.42, 0.3, s * PI / 2));
+      return t => { base(t); const k = 0.62 - 0.24 * Math.abs(Math.sin(t * 6)); jaws[0].position.x = -k; jaws[1].position.x = k; };
+    },
+    G(g) {            // danger: a flashing glitch diamond
+      const base = hazard(g);
+      const d = part(g, G.octa, M(P.red, 1.9), 0, 0, 0.42, 0.7, 0.42);
+      return t => { base(t); d.scale.set(Math.sin(t * 31) > 0 ? 0.42 : 0.3, 0.7, 0.42); d.position.x = Math.sin(t * 47) > 0.6 ? 0.08 : 0; };
+    },
+    V(g) {            // danger: a dark vortex dragging downward
+      const base = hazard(g);
+      const halo = part(g, G.ring, M(P.magenta, 1.4), 0, 0, 0.8), arrow = part(g, G.cone, M(P.red, 1.7), 0, -0.6, 0.26, 0.3, 0.26, PI);
+      return t => { base(t); halo.scale.setScalar(1 - ((t * 1.5) % 1) * 0.6); arrow.position.y = -0.5 - 0.16 * ((t * 2) % 1); };
+    },
+    F(g) {            // risk and reward: a golden double diamond
+      const a = part(g, G.octa, M(gold, 1.7), -0.2, 0, 0.36, 0.6, 0.36), b = part(g, G.octa, M(P.yellow, 1.7), 0.2, 0, 0.36, 0.6, 0.36);
+      part(g, G.ring, M(gold, 1.2), 0, 0, 1.15);
+      return t => { a.rotation.y = t * 5; b.rotation.y = -t * 5; g.rotation.z = Math.sin(t * 3) * 0.3; };
+    },
+  };
+  for (let slot = 0; slot < capsules.length; slot++) {
+    const set = {};
+    for (const type of PW_TYPES) {
+      const root = new THREE.Group(), body = new THREE.Group();
+      body.rotation.x = -1.05;                           // the model's face tilts up toward the camera
+      body.scale.setScalar(1.15);
+      root.add(body);
+      const g = new THREE.Group(); body.add(g);
+      root.userData.anim = MAKE[type](g);
+      root.updateMatrixWorld(true);
+      set[type] = root;
+    }
+    pickupModels.push(set);
+  }
+}
 
 function resized() {
   cacheRect();
@@ -1760,7 +2373,12 @@ function loadStage(index) {
     if (r) { m.scale.x = ARENA_HALF_W * 2 - 1.2; m.position.set(0, 0.03, -(r.y - BRICK_H / 2 - 0.08)); }
   });
   for (const c of capsules) c.alive = false;
-  stageDrops = 0;
+  for (const m of missiles) m.alive = false;
+  stageDrops = 0; stalledT = endgameT = sinceKill = 0; finisherPhase = 0; world.sinkT = 0;
+  $('banner').classList.remove('syn');
+  wellMesh.visible = !!world.well;
+  if (world.well) wellMesh.position.set(world.well.x, 0.06, -world.well.y);
+  if (world.boss) bossGroup.scale.setScalar(world.boss.maxHits < 30 ? 0.8 : 1);
   serveBall();
   bannerT = 3.2;
   $('banner').innerHTML = `<small>STAGE ${index + 1} / ${STAGES.length}</small><b></b><span></span>`;
@@ -1785,22 +2403,24 @@ function reset() {
   score = run?.score ?? 0;
   lives = run?.lives ?? START_LIVES;
   expandTier = clamp(run?.E ?? 0, 0, 3);
-  laserTier = clamp(run?.L ?? 0, 0, 3);
-  Object.assign(world, { barrier: clamp(run?.B ?? 0, 0, 3), pierceT: 0, pierceN: 0, catchT: 0, zapT: 0, zapN: 0, slowT: 0, slowN: 0, timeScale: 1 });
-  keyVel = 0; sinceDrop = 0; hitStop = 0; laserCd = 0; shrinkT = 0; frenzyT = 0;
+  weapon = WEAPON_CD[run?.W] ? run.W : null; weaponTier = weapon ? clamp(run.T ?? 1, 1, 3) : 0;
+  rightPow = RIGHT_CD[run?.R] ? run.R : null; midPow = MID_CD[run?.Mi] ? run.Mi : null;
+  weaponCd = rightCd = midCd = 0; comboT = 0;
+  Object.assign(world, { barrier: clamp(run?.B ?? 0, 0, 3), pierceT: 0, pierceN: 0, catchT: 0, zapT: 0, zapN: 0, slowT: 0, slowN: 0, sinkT: 0, timeScale: 1 });
+  keyVel = 0; sinceDrop = 0; hitStop = 0; shrinkT = 0; frenzyT = 0;
   paddle.hw = PADDLE_HALF_W * EXPAND[expandTier];
   setPaddleX(0, null);
   paddle.prevX = paddle.x;
   paddle.vel = 0;
   _xHistory.length = 0;
   loadStage(run?.stage ?? 0);
+  synMask = calcSyn();                                 // a continued run's synergies are not announced again
   showContinue();
 }
 
 function stageClear() {
   score += lives * 500;
-  chord(523); setTimeout(() => chord(784), 160);
-  fireworks(7);
+  vfx('stageClear', { stage: stageIndex });
   if (stageIndex + 1 < STAGES.length) { loadStage(stageIndex + 1); saveRun(); }
   else { clearRun(); endRound(true, { title: 'MONOLITH SHATTERED', detail: `Score ${formatScore(score)} with ${lives} ${lives === 1 ? 'ball' : 'balls'} to spare` }); }
 }
@@ -1829,20 +2449,25 @@ function update(dt) {
   if (docked) {
     dockTimer += dt;
     if (wasPressed('action') || (wasClicked(0) && lastDownType !== 'touch') || tapLaunch || dockTimer > AUTO_LAUNCH) { launchDocked(); dockTimer = 0; tapLaunch = false; sound(330, 0.08, 'square', 660, 0.1); }
-  } else if (laserTier > 0) {
-    laserCd -= dt;
-    if (laserCd <= 0 && (isHeld('action') || mouseHeld)) { fireLasers(); laserCd = LASER_COOLDOWN[laserTier]; lmbFlash = 0.12; }
+  } else if (weapon) {
+    weaponCd -= dt;
+    if (weaponCd <= 0 && (isHeld('action') || mouseHeld || _auto)) { fireWeapon(); weaponCd = WEAPON_CD[weapon][weaponTier]; lmbFlash = 0.12; }
   }
 
   if (!docked) tapLaunch = false;
-  // Right click / X: Power Wave, instant whenever a ball is in flight, then a 4s recharge
-  waveCd = Math.max(0, waveCd - dt); dropCd = Math.max(0, dropCd - dt);
-  if ((wasClicked(2) || wasPressed('strike')) && waveCd <= 0 && world.balls.some(b => !b.docked)) powerWave();
+  rightCd = Math.max(0, rightCd - dt); midCd = Math.max(0, midCd - dt); dropCd = Math.max(0, dropCd - dt);
+  if (wasClicked(2) || wasPressed('strike')) fireRight();
+  if (wasClicked(1) || wasPressed('arena')) fireMid();
+  checkSyn();
+  if (combo > 0 && !docked && (comboT -= dt) <= 0) combo = 0;   // the streak decays; it holds while a ball is docked
   if (hitStop > 0) { hitStop -= dt; return; }           // a beat of impact; the paddle still follows the input
 
   const before = world.substeps;
   stepWorld(world, dt);
   _stepSubsteps += world.substeps - before;
+  stepMissiles(dt); steerShards(dt);
+  for (const b of world.balls) if (b.slamT > 0) b.slamT -= dt;
+  finisher(dt);
 
   for (const c of capsules) {
     if (!c.alive) continue;
@@ -1858,8 +2483,8 @@ function update(dt) {
     noise(0.4, 0.15, 500);
     // a lost ball softens the stack rather than wiping it
     expandTier = Math.max(0, expandTier - 1);
-    laserTier = Math.max(0, laserTier - 1);
-    Object.assign(world, { pierceT: 0, catchT: 0, zapT: 0, slowT: 0 });
+    if (weapon && --weaponTier <= 0) weapon = null;
+    Object.assign(world, { pierceT: 0, catchT: 0, zapT: 0, slowT: 0, sinkT: 0 });
     frenzyT = 0;
     if (lives <= 0) { clearRun(); return endRound(false, { detail: `Score ${formatScore(score)} · Stage ${stageIndex + 1} ${STAGES[stageIndex].name}` }); }
     serveBall();
@@ -1949,7 +2574,7 @@ function drawEffects(dt) {
     if (bolt.life[i] <= 0) continue;
     bolt.life[i] -= dt;
     const f = Math.max(0, bolt.life[i] / 0.22);
-    _c.copy(FX.zap).lerp(DARK ? _black : _bg, 1 - f);
+    _c.copy(bolt.col[i]).lerp(DARK ? _black : _bg, 1 - f);
     let px = bolt.x0[i], py = bolt.y0[i];
     for (let s = 1; s <= BOLT_SEGS; s++) {
       const t = s / BOLT_SEGS, jit = s === BOLT_SEGS ? 0 : 0.35;
@@ -1987,6 +2612,8 @@ function drawEffects(dt) {
 
 // Bricks are packed into their texture's InstancedMesh; a buffer is re-uploaded only when a value in it changed.
 function brickKey(br) {
+  if (br.ghost) return 'ghost';
+  if (br.brittle) return 'armor2';                       // gold cracked by the endgame lock-on
   if (br.type === 'armored' || br.type === 'heavy' || br.type === 'plate') return 'armor' + Math.min(2, br.maxHits - br.hits);
   return brickBuckets[br.type] ? br.type : 'standard';
 }
@@ -2008,7 +2635,9 @@ function drawBricks(dt, t) {
     if (br.type === 'boss' || !br.alive) continue;
     br.flash = Math.max(0, br.flash - dt * 4);
     const m = br.mesh;
-    let glow = br.type === 'gold' ? 0.3 : br.type === 'explosive' || br.type === 'generator' ? 0.35 : 0.1;
+    let glow = br.type === 'gate' ? 1 : br.type === 'prism' ? 0.45 : br.type === 'gold' || br.type === 'phase' ? 0.3 : br.type === 'explosive' || br.type === 'generator' ? 0.35 : 0.1;
+    if (br.type === 'prism') glow += 0.2 * Math.sin(t * 6 + br.col);
+    if (br.peak) glow += 0.6;
     if (br.type === 'generator') glow += 0.25 * Math.sin(t * 5);
     if (br.regenT > 0) glow += 0.35 + 0.35 * Math.sin(t * (4 + (6 - br.regenT) * 2));
     if (br.shield && br.shield.alive) glow += 0.12;
@@ -2029,11 +2658,27 @@ function drawBricks(dt, t) {
   }
 }
 
+// One hidden frame with every pickup model, projectile and brick face on screen, so their shaders compile at load
+// and the first missile, pellet or capsule of a run never hitches.
+let _warm = false;
+function warmUp() {
+  _warm = true;
+  const pools = [missileInst, pelletInst, laserInst, orbInst, haloInst, aimInst, ...brickMeshes], counts = pools.map(m => m.count), well = wellMesh.visible, boss = bossGroup.visible;
+  const models = pickupModels.flatMap(set => Object.values(set));
+  for (const m of pools) m.count = Math.max(1, m.count);
+  for (const m of models) scene.add(m);
+  wellMesh.visible = bossGroup.visible = true;
+  if (composer) composer.render(); else renderer.render(scene, camera);
+  for (const m of models) scene.remove(m);
+  pools.forEach((m, i) => { m.count = counts[i]; });
+  wellMesh.visible = well; bossGroup.visible = boss;
+}
 function draw(dt) {
+  if (!_warm) warmUp();
   frameNo++;
   substepsPerFrame = _stepSubsteps;
   _stepSubsteps = 0;
-  const t = performance.now() / 1000, playing = state === 'playing';
+  const t = performance.now() / 1000, playing = state === 'playing', laserTier = weapon === 'L' ? weaponTier : 0;
 
   // the paddle is drawn exactly where the input put it; only the bank eases
   const g = paddleMesh.userData.group, rig = paddleMesh.userData.rig;
@@ -2062,17 +2707,22 @@ function draw(dt) {
   coreStrip.material.emissiveIntensity = (DARK ? 1.6 : 0.5) * (gripping ? 1.6 + 0.4 * Math.sin(t * 20) : 1);
   if (gripping) for (let k = 0; k < 3; k++) emitP(paddle.x + rr(paddle.hw * 0.9), 0.5, -paddle.y, rr(0.3), 0.8 + Math.random(), rr(0.2), FX.pw.C, 0.16, 0.25, 0, 2);
   // balls, comet trails, auras, chrono rings
-  const trailCol = world.pierceT > 0 ? FX.pierce : world.zapT > 0 ? FX.zap : FX.trail;
+  const meteor = world.pierceT > 0, fever = comboTier(combo) >= 8;
   ballInst.count = haloInst.count = 0;
-  const aura = world.pierceT > 0 || world.zapT > 0;
   world.balls.forEach((b, i) => {
     if (i >= MAX_BALLS) return;
-    putInst(ballInst, b.x, BALL_RADIUS, -b.y);
-    if (aura || b.charged) putInst(haloInst, b.x, BALL_RADIUS, -b.y, 1 + 0.12 * Math.sin(t * 18 + i));
+    const hot = b.charged || b.slamT > 0;
+    putInst(ballInst, b.x, BALL_RADIUS * (meteor ? 1.5 : 1), -b.y, meteor ? 1.7 : 1);   // a Meteor Sawblade is a giant ball
+    if (meteor || hot) putInst(haloInst, b.x, BALL_RADIUS, -b.y, (meteor ? 1.6 : 1) + 0.12 * Math.sin(t * 18 + i));
     if (playing && !b.docked) {
-      const count = 2 + Math.min(3, Math.floor(combo / 4));
-      for (let k = 0; k < count; k++) emitP(b.x + rr(0.08), BALL_RADIUS + rr(0.08), -b.y + rr(0.08), -b.vx * 0.05 + rr(0.3), rr(0.3), b.vy * 0.05 + rr(0.3), trailCol, 0.34 + combo * 0.005, 0.32, 0, 2);
-      if (world.slowT > 0 && frameNo % 6 === 0) ringAt(b.x, b.y, 0.3, 0.9, 0.3, FX.chrono, 0.35);
+      const count = 2 + Math.min(3, Math.floor(combo / 6)) + (meteor ? 3 : 0) + (fever ? 2 : 0);
+      for (let k = 0; k < count; k++) {
+        const col = meteor ? (k % 2 ? FX.pierce : FX.hot) : fever ? (k % 3 ? FX.pw.F : FX.rainbow[(frameNo + k) % FX.rainbow.length]) : hot ? FX.pw.B : world.slowT > 0 ? FX.pw.S : world.sinkT > 0 ? FX.lost : FX.trail;
+        emitP(b.x + rr(meteor ? 0.3 : 0.08), BALL_RADIUS + rr(0.08), -b.y + rr(meteor ? 0.3 : 0.08), -b.vx * 0.05 + rr(fever || meteor ? 1.2 : 0.3), rr(0.3) + (meteor ? 1 : 0), b.vy * 0.05 + rr(fever || meteor ? 1.2 : 0.3), col, (meteor ? 0.5 : 0.34) + Math.min(combo, 30) * 0.005, meteor ? 0.5 : 0.32, 0, 2);
+      }
+      if (meteor && frameNo % 5 === 0) ringAt(b.x, b.y, 0.4, 0.95, 0.35, FX.pierce, 0.25);
+      if (hot && frameNo % 5 === 0) ringAt(b.x, b.y, 0.35, 0.8, 0.2, FX.pw.B, 0.3);
+      if (world.slowT > 0 && frameNo % 6 === 0) ringAt(b.x, b.y, 0.3, 0.9, 0.3, FX.pw.S, 0.35);
     }
   });
   ballInst.instanceMatrix.needsUpdate = haloInst.instanceMatrix.needsUpdate = true;
@@ -2104,19 +2754,30 @@ function draw(dt) {
   for (const pt of world.portals) pt.flash = Math.max(0, pt.flash - dt * 3);
   bumperMeshes.forEach((g, i) => { const bp = world.bumpers[i]; if (!bp) return; bp.flash = Math.max(0, bp.flash - dt * 4); g.scale.set(1 + bp.flash * 0.25, 1 - bp.flash * 0.2, 1 + bp.flash * 0.25); g.userData.cap.rotation.y = t; });
 
-  capsules.forEach(c => {
-    c.mesh.visible = c.alive;
-    if (!c.alive) return;
-    c.mesh.position.set(c.x, 0.32 + 0.06 * Math.sin(t * 4 + c.spin), -c.y);
-    c.mesh.rotation.x = t * 3 + c.spin;
-    if (playing && Math.random() < 0.5) emitP(c.x + rr(0.5), 0.35, -c.y + rr(0.2), rr(0.3), 0.6, rr(0.3), FX.pw[c.type], 0.14, 0.4, 0, 1);
-  });
-  laserInst.count = orbInst.count = 0;
+  for (const c of capsules) {
+    const m = c.model;
+    if (!m) continue;
+    if (!c.alive) { scene.remove(m); c.model = null; continue; }
+    m.position.set(c.x, 0.6 + 0.08 * Math.sin(t * 4 + c.spin), -c.y);
+    m.userData.anim(t + c.spin);
+    if (playing && Math.random() < 0.5) emitP(c.x + rr(0.4), 0.5, -c.y + rr(0.3), rr(0.6), 0.6 + Math.random(), rr(0.6), FX.pw[c.type], 0.14, 0.4, 0, 1);
+  }
+  laserInst.count = orbInst.count = pelletInst.count = missileInst.count = 0;
   for (const l of world.lasers) {
     if (!l.alive) continue;
+    if (l.kind === 'K') { putInst(pelletInst, l.x, 0.45, -l.y); if (playing) emitP(l.x, 0.45, -l.y, rr(0.3), rr(0.3), rr(0.3), FX.pw.K, 0.18, 0.2, 0, 1); continue; }
     putInst(laserInst, l.x, 0.45, -l.y);
     if (playing) emitP(l.x, 0.45, -l.y + 0.35, rr(0.2), rr(0.2), 0.5, FX.laser, 0.16, 0.16, 0, 1);
   }
+  for (const m of missiles) {
+    if (!m.alive) continue;
+    _dummy.position.set(m.x, 0.5, -m.y); _dummy.rotation.set(0, Math.atan2(-m.vx, m.vy), 0); _dummy.scale.setScalar(m.fin ? 1.5 : 1.1); _dummy.updateMatrix();
+    missileInst.setMatrixAt(missileInst.count++, _dummy.matrix);
+    if (playing) { emitP(m.x, 0.5, -m.y, -m.vx * 0.1 + rr(0.5), rr(0.4), m.vy * 0.1 + rr(0.5), m.fin ? FX.pw.F : FX.pw.H, 0.26, 0.3, 0, 2); emitP(m.x, 0.5, -m.y, rr(0.3), 0.4, rr(0.3), FX.dust, 0.3, 0.5, 0, 1); }
+  }
+  _dummy.position.set(0, 0, 0); _dummy.rotation.set(0, 0, 0); _dummy.scale.setScalar(1);
+  pelletInst.instanceMatrix.needsUpdate = missileInst.instanceMatrix.needsUpdate = true;
+  if (wellMesh.visible) wellMesh.children.forEach((m, i) => { m.rotation.y = t * (2.4 - i * 0.7) * (i % 2 ? -1 : 1); });
   for (const o of world.orbs) {
     if (!o.alive) continue;
     putInst(orbInst, o.x, 0.45, -o.y, 1 + 0.2 * Math.sin(t * 14));
@@ -2137,9 +2798,15 @@ function draw(dt) {
   setUI('lives', 'text', String(Math.max(0, lives)));
   setUI('pips', 'text', '●'.repeat(clamp(lives, 0, 8)));
   const mult = multiplier();
-  setUI('mode', 'text', frenzyT > 0 ? `FRENZY ${mult}×` : `×${mult}`);
+  const tier = comboTier(combo);
+  setUI('mode', 'text', tier >= 8 ? `×${mult} FEVER!` : `×${mult}`);
   setUI('mode', 'hot', frenzyT > 0);
-  setUI('combo', 'text', combo > 1 ? `COMBO ${combo}` : '');
+  setUI('combo', 'text', `${combo} HIT`);
+  setUI('combo-meter', 't2', tier >= 2 && tier < 4); setUI('combo-meter', 't3', tier >= 4 && tier < 8); setUI('combo-meter', 'fever', tier >= 8);
+  const cf = combo > 0 ? Math.round(clamp(comboT / COMBO_WINDOW, 0, 1) * 40) / 40 : 0;
+  if (_ui.comboF !== cf) { _ui.comboF = cf; (_ui.comboBar ??= $('combo-meter').querySelector('s')).style.transform = `scaleX(${cf})`; }
+  if (score > (_ui.scoreSeen ?? 0) && t - (_ui.scoreAt ?? 0) > 0.3) { _ui.scoreAt = t; attract('score', FX.strike); }   // the score pops when it climbs
+  _ui.scoreSeen = score;
   const boss = world.boss && world.boss.alive !== false ? world.boss : null;
   setUI('bosshp', 'hidden', !boss);
   if (boss) { const f = Math.round(boss.hits / boss.maxHits * 50) / 50; if (_ui.bossF !== f) { _ui.bossF = f; $('bosshp').querySelector('s').style.transform = `scaleX(${f})`; } }
@@ -2151,23 +2818,29 @@ function draw(dt) {
 // Live button key: each row lights only while its button does something right now.
 let lmbFlash = 0, strikeFlash = 0;
 const _act = {};
-function setAct(id, on, hot, text, bar, extra) {
+function setAct(id, on, hot, text, bar, color) {
   const a = _act[id] ??= { el: $(id), span: $(id).querySelector('span'), bar: $(id).querySelector('s') };
   if (a.on !== on) { a.on = on; a.el.classList.toggle('on', on); }
   if (a.hot !== hot) { a.hot = hot; a.el.classList.toggle('hot', hot); }
   if (a.text !== text) { a.text = text; a.span.textContent = text; }
-  if (a.bar && a.f !== bar) { a.f = bar; a.bar.style.transform = `scaleX(${bar})`; }
-  if (extra && a.extra !== extra) { a.el.classList.toggle(a.extra, false); a.extra = extra; if (extra !== '-') a.el.classList.add(extra); }
+  if (a.f !== bar) { a.f = bar; a.bar.style.transform = `scaleX(${bar})`; }
+  if (color && a.color !== color) { a.color = color; a.el.style.setProperty('--pc', css(color)); }
 }
+// One row per mouse button. A row is dim and blank until its slot holds something the button can do right now.
 function drawActions(dt) {
-  lmbFlash = Math.max(0, lmbFlash - dt); strikeFlash = Math.max(0, strikeFlash - dt);
-  const docked = world.balls.some(b => b.docked), flying = world.balls.some(b => !b.docked), q = v => Math.round(clamp(v, 0, 1) * 10) / 10;
-  if (docked) setAct('act-l', true, false, 'LAUNCH', 1, '-');
-  else if (laserTier > 0) setAct('act-l', true, lmbFlash > 0, `FIRE LASER ×${laserTier}`, 1, 'laser');
-  else setAct('act-l', false, false, 'LASER · GET L', 0, '-');
-  if (strikeFlash > 0) setAct('act-r', true, true, 'POWER WAVE!', q(1 - waveCd / WAVE_CD));
-  else if (waveCd > 0) setAct('act-r', false, false, `POWER WAVE ${Math.ceil(waveCd)}s`, q(1 - waveCd / WAVE_CD));
-  else setAct('act-r', flying, false, 'POWER WAVE', 1);
+  lmbFlash = Math.max(0, lmbFlash - dt); rightFlash = Math.max(0, rightFlash - dt); midFlash = Math.max(0, midFlash - dt);
+  const docked = world.balls.some(b => b.docked), q = v => Math.round(clamp(v, 0, 1) * 10) / 10;
+  if (docked) setAct('act-l', true, false, 'LAUNCH', 1, FX.paddle);
+  else if (weapon) setAct('act-l', true, lmbFlash > 0, `${PW_NAME[weapon]} ×${weaponTier}`, 1, FX.pw[weapon]);
+  else setAct('act-l', false, false, '—', 0, FX.paddle);
+  const slot = (id, pow, cd, max, flash) => {
+    if (!pow) setAct(id, false, false, '—', 0, FX.paddle);
+    else if (flash > 0) setAct(id, true, true, `${PW_NAME[pow]}!`, q(1 - cd / max), FX.pw[pow]);
+    else if (cd > 0) setAct(id, false, false, `${PW_NAME[pow]} ${Math.ceil(cd)}s`, q(1 - cd / max), FX.pw[pow]);
+    else setAct(id, true, false, PW_NAME[pow], 1, FX.pw[pow]);
+  };
+  slot('act-m', midPow, midCd, MID_CD[midPow], midFlash);
+  slot('act-r', rightPow, rightCd, RIGHT_CD[rightPow], rightFlash);
 }
 
 // Wings sit just outside the arena walls, at paddle eye level; narrow screens dock them above and below.
@@ -2188,7 +2861,7 @@ function placeWings() {
     L.style.left = ''; L.style.right = `${Math.round(innerWidth - lx + 20)}px`;
     L.style.top = `${Math.round(clamp(wy - 230, 70, innerHeight - 520))}px`;
     R.style.left = `${Math.round(rx + 20)}px`; R.style.right = '';
-    R.style.top = `${Math.round(clamp(wy - 40, 70, innerHeight - 220))}px`;
+    R.style.top = `${Math.round(clamp(wy - 70, 70, innerHeight - 260))}px`;
   }
   L.classList.add('placed'); R.classList.add('placed');
 }
@@ -2228,14 +2901,16 @@ function drawPopups(dt) {
   }
 }
 
+const _stack = {};
 function drawPills() {
   const w = world;
-  const stack = {
-    E: [expandTier, `×${expandTier}`, 1], L: [laserTier, `×${laserTier}`, 1], B: [w.barrier, '●'.repeat(w.barrier), 1],
-    P: [w.pierceT > 0, `×${w.pierceN} ${Math.ceil(w.pierceT)}s`, w.pierceT / 30], C: [w.catchT > 0, `${Math.ceil(w.catchT)}s`, w.catchT / 40],
-    Z: [w.zapT > 0, `×${w.zapN} ${Math.ceil(w.zapT)}s`, w.zapT / 30], S: [w.slowT > 0, `×${w.slowN} ${Math.ceil(w.slowT)}s`, w.slowT / 30],
-    D: [shrinkT > 0, `${Math.ceil(shrinkT)}s`, shrinkT / SHRINK_TIME], F: [frenzyT > 0, `2× ${Math.ceil(frenzyT)}s`, frenzyT / FRENZY_TIME],
-  };
+  const stack = _stack;
+  const put = (k, on, label, frac) => { const e = stack[k] ??= [false, '', 1]; e[0] = on; e[1] = label; e[2] = frac; };
+  put('E', expandTier, expandTier >= 3 ? 'TITAN' : `×${expandTier}`, 1); put('A', w.barrier, '●'.repeat(w.barrier), 1);
+  put('W', w.pierceT > 0, `${Math.ceil(w.pierceT)}s`, w.pierceT / METEOR_TIME); put('C', w.catchT > 0, `${Math.ceil(w.catchT)}s`, w.catchT / 40);
+  put('S', w.slowT > 0, `${Math.ceil(w.slowT)}s`, w.slowT / CHRONO_TIME); put('V', w.sinkT > 0, `${Math.ceil(w.sinkT)}s`, w.sinkT / SINK_TIME);
+  put('D', shrinkT > 0, `${Math.ceil(shrinkT)}s`, shrinkT / SHRINK_TIME); put('F', frenzyT > 0, `${Math.ceil(frenzyT)}s`, frenzyT / FRENZY_TIME);
+  for (let i = 0; i < SYNERGY.length; i++) put('y' + i, synMask & (1 << i), '', 1);
   for (const [k, [on, label, frac]] of Object.entries(stack)) {
     const p = pills[k];
     if (p.el.hidden === !!on) p.el.hidden = !on;
@@ -2267,14 +2942,63 @@ window.__ARCHANOID__ = Object.freeze({
   get lastPointerLagFrames() { return lastPointerLagFrames; },
   get substepsPerFrame() { return substepsPerFrame; },
   get stageCount() { return STAGES.length; },
-  get rightButtonActive() { return waveCd > 0; },
-  get powerWave() { return { cooldown: waveCd, count: waveCount, ready: waveCd <= 0 }; },
-  firePowerWave() { if (waveCd > 0) return false; powerWave(); return true; },
-  get powerStrikeCount() { return powerStrikeCount; },
+  get slots() {
+    const docked = world.balls.some(b => b.docked);
+    return {
+      left: { name: docked ? 'LAUNCH' : weapon ? PW_NAME[weapon] : null, type: weapon, tier: weaponTier, cooldown: Math.max(0, weaponCd), ready: docked || (!!weapon && weaponCd <= 0) },
+      middle: { name: midPow ? PW_NAME[midPow] : null, type: midPow, tier: midPow ? 1 : 0, cooldown: midCd, ready: !!midPow && midCd <= 0 },
+      right: { name: rightPow ? PW_NAME[rightPow] : null, type: rightPow, tier: rightPow ? 1 : 0, cooldown: rightCd, ready: !!rightPow && rightCd <= 0 },
+    };
+  },
+  get synergies() { const m = calcSyn(); return SYNERGY.filter((_, i) => m & (1 << i)); },
+  get combo() { return { count: combo, multiplier: comboTier(combo), timer: Math.max(0, comboT), maxTimer: COMBO_WINDOW, fever: comboTier(combo) >= 8 }; },
+  get finisherPhase() { return finisherPhase; },
+  get stalledT() { return stalledT; },
+  get missiles() { return missiles.filter(m => m.alive).map(({ x, y, fin }) => ({ x, y, finisher: fin })); },
+  get bricks() { return world.bricks.filter(b => b.alive).map(({ type, x, y, hits, ghost, brittle }) => ({ type, x, y, hits, ghost, brittle })); },
+  fireRightPower() { return fireRight(); },
+  fireMiddlePower() { return fireMid(); },
+  // Test helpers. keepBricks leaves only n breakable bricks; autopilot plays one stage off-screen with a simple paddle AI.
+  keepBricks(n = 1) { let k = 0; for (const o of world.bricks) if (o.alive && o.hits !== Infinity && !o.brittle && o.type !== 'boss' && ++k > n) o.alive = false; return bricksLeft(world); },
+  autopilot(n, maxSeconds = 240, opts = {}) {
+    if (state !== 'playing') return { error: 'start a round first' };
+    if (!opts.keep) loadStage(clamp(Math.floor(n) - 1, 0, STAGES.length - 1));
+    if (opts.keepBricks) this.keepBricks(opts.keepBricks);
+    const start = stageIndex;
+    let t = 0, maxPhase = 0, lost = 0, lockAt = null, overdriveAt = null, brittle = 0;
+    _auto = !opts.noPowers; _stall = !!opts.stall;
+    while (t < maxSeconds && stageIndex === start && state === 'playing') {
+      let tb = null;
+      for (const b of world.balls) if (!b.docked && b.vy < 0 && (!tb || b.y < tb.y)) tb = b;
+      if (tb) {
+        const T = (tb.y - (paddle.y + paddle.hh + BALL_RADIUS)) / -tb.vy, span = 2 * (ARENA_HALF_W - BALL_RADIUS);
+        let x = tb.x + ARENA_HALF_W - BALL_RADIUS + tb.vx * T;
+        x = ((x % (2 * span)) + 2 * span) % (2 * span);
+        x = (x > span ? 2 * span - x : x) - (ARENA_HALF_W - BALL_RADIUS);
+        setPaddleX(paddle.x + clamp(x - _apAim * paddle.hw - paddle.x, -70 * STEP, 70 * STEP), null);
+      }
+      if (world.balls.some(b => b.docked)) launchDocked();
+      if (_auto) { fireRight(); fireMid(); }
+      const l0 = lives;
+      update(STEP);
+      if (lives < l0) lost++;
+      lives = Math.max(lives, 3);
+      t += STEP;
+      if (finisherPhase >= 1 && lockAt === null) { lockAt = +stalledT.toFixed(2); brittle = world.bricks.filter(b => b.alive && b.brittle).length; }
+      if (finisherPhase >= 2 && overdriveAt === null) overdriveAt = +stalledT.toFixed(2);
+      maxPhase = Math.max(maxPhase, finisherPhase);
+    }
+    _auto = _stall = false;
+    return { stage: start + 1, name: STAGES[start].name, cleared: stageIndex !== start || state === 'won', seconds: +t.toFixed(1), ballsLost: lost, maxFinisherPhase: maxPhase, lockAt, overdriveAt, brittleGold: brittle, bricksRemaining: bricksLeft(world) };
+  },
   get stageName() { return STAGES[stageIndex].name; },
+  hooks,                                               // set hooks.vfx = (name, data) => {} to see or add to every effect trigger
+  VFX,                                                 // the named power effects themselves; replace an entry to restyle it
   get activePowerups() {
     const w = world;
-    return { E: expandTier, L: laserTier, B: w.barrier, P: w.pierceT > 0 ? { stack: w.pierceN, seconds: w.pierceT } : null, C: w.catchT > 0 ? { seconds: w.catchT } : null, Z: w.zapT > 0 ? { stack: w.zapN, seconds: w.zapT } : null, S: w.slowT > 0 ? { stack: w.slowN, seconds: w.slowT, timeScale: w.timeScale } : null, D: shrinkT > 0 ? { seconds: shrinkT } : null, F: frenzyT > 0 ? { seconds: frenzyT, multiplier: 2 } : null };
+    return { E: expandTier, L: weapon === 'L' ? weaponTier : 0, H: weapon === 'H' ? weaponTier : 0, K: weapon === 'K' ? weaponTier : 0, weapon, right: rightPow, middle: midPow, A: w.barrier,
+      W: w.pierceT > 0 ? { seconds: w.pierceT } : null, C: w.catchT > 0 ? { seconds: w.catchT } : null, S: w.slowT > 0 ? { seconds: w.slowT, timeScale: w.timeScale } : null,
+      V: w.sinkT > 0 ? { seconds: w.sinkT } : null, D: shrinkT > 0 ? { seconds: shrinkT } : null, F: frenzyT > 0 ? { seconds: frenzyT, multiplier: 2 } : null };
   },
   get activeParticles() { return { points: pActive, shards: shardActive, dust: DUST, total: pActive + shardActive + DUST, capacity: PMAX + SHARDS + DUST }; },
   get capsules() { return capsules.filter(c => c.alive).map(({ x, y, type }) => ({ x, y, type })); },
@@ -2283,10 +3007,10 @@ window.__ARCHANOID__ = Object.freeze({
   get dropTable() { return { rates: Object.fromEntries(Object.entries(BRICK_TYPES).map(([k, v]) => [k, v.drop])), pity: PITY, maxCapsules: MAX_CAPSULES, dropCooldown: DROP_CD, hazards: [...HAZARDS] }; },
   // Off-screen drop-rate check: n simulated breaks of the given brick type, no capsules spawned.
   // spacing (seconds between kills) also runs the drop cooldown; without it, the pure per-kill rate.
-  simulateDrops(n = 500, type = 'standard', spacing = null) {
+  simulateDrops(n = 500, type = 'standard', spacing = null, seed = 7) {
     const keep = [sinceDrop, stageDrops, _seed, dropCd], counts = {};
     let drops = 0, minGap = Infinity, lastT = -Infinity;
-    dropCd = 0;
+    dropCd = 0; _seed = seed;                             // a fixed seed: the same n always measures the same
     for (let i = 0; i < n; i++) {
       if (spacing !== null) dropCd = Math.max(0, dropCd - spacing);
       const d = rollDrop({ type }, spacing === null);
@@ -2297,12 +3021,13 @@ window.__ARCHANOID__ = Object.freeze({
   },
   get popups() { return _pops.filter(p => !p.el.hidden).map(p => p.text); },
   get lasers() { return world.lasers.filter(l => l.alive).map(({ x, y }) => ({ x, y })); },
-  get portals() { return world.portals.map(({ ax, ay, bx, by, r }) => ({ ax, ay, bx, by, r })); },
+  get portals() { return world.portals.map(({ ax, ay, bx, by, r, pair }) => ({ ax, ay, bx, by, r, pair, color: css(FX.portalPair[pair % 2]) })); },
   get bumpers() { return world.bumpers.map(({ x, y, r }) => ({ x, y, r })); },
   get boss() { const b = world.boss; return b ? { alive: b.alive, hits: b.hits, maxHits: b.maxHits, plates: world.bricks.filter(p => p.type === 'plate' && p.alive).length, orbs: world.orbs.filter(o => o.alive).length } : null; },
   jumpToStage(n) { loadStage(clamp(Math.floor(n) - 1, 0, STAGES.length - 1)); return STAGES[stageIndex].name; },
-  spawnTestPowerup(type) { if (!PW_TYPES.includes(type)) return false; applyPowerup(type); return true; },
-  fireTestLaser() { if (!laserTier) laserTier = 1; fireLasers(); return world.lasers.filter(l => l.alive).length; },
+  spawnTestPowerup(type) { if (type !== 'P' && !PW_TYPES.includes(type)) return false; applyPowerup(type); return true; },
+  fireTestLaser() { if (weapon !== 'L') { weapon = 'L'; weaponTier = 1; } fireLasers(); return world.lasers.filter(l => l.alive).length; },
+  fireTestWeapon() { if (!weapon) return 0; fireWeapon(); return world.lasers.filter(l => l.alive).length + missiles.filter(m => m.alive).length; },
   pointerToPaddleX: clientX => pointerToX(clientX),
   runTunnelStressTest,
 });
