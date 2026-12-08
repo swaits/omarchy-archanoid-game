@@ -11,12 +11,14 @@ import { fileURLToPath } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
-const opt = { url: null, dir: repoRoot, rf1: false };
+const opt = { url: null, dir: repoRoot, rf1: false, rf2: false };
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--url') opt.url = args[++i];
   else if (args[i] === '--dir') opt.dir = path.resolve(args[++i]);
   else if (args[i] === '--rf1') opt.rf1 = true;
-  else if (args[i] === '--help' || args[i] === '-h') { console.log('Usage: node tests/play.mjs [--url <url>] [--dir <dir>] [--rf1]'); process.exit(0); }
+  else if (args[i] === '--rf2') opt.rf2 = true;
+  else if (args[i] === '--help' || args[i] === '-h') { console.log('Usage: node tests/play.mjs [--url <url>] [--dir <dir>] [--rf1] [--rf2]'); process.exit(0); }
+
 }
 
 // ---------- tiny assertion harness ----------
@@ -262,6 +264,129 @@ async function startRound() {
   await waitFor(`window.__ARCHANOID__.screen === 'playing'`, 8000, 'screen playing after start');
 }
 
+// RF-2 / RF-2b: no ball-targeted power may charge a cooldown or write velocity onto a ball that is
+// mid-portal (its exit velocity is restored from the stored outVx/outVy), and no power/weapon may
+// charge for a guaranteed no-op. Also runs alone via `node tests/play.mjs --rf2`.
+async function rf2WarpCooldownTests() {
+  section('20. RF-2 warp transit: no cooldown/slam on a warping ball, no spend on a no-op');
+  await freshRound(21);
+
+  // 20a. Gravity Slam while the only flying ball is mid-portal: refuse, spend nothing, keep the exit path.
+  const warpSlam = await evaluate(`(() => {
+    const a = window.__ARCHANOID__, t = window.__t;
+    const run = fire => {
+      a.jumpToStage(5);
+      const p = a.portals[0];
+      a.placeTestBall(p.ax, p.ay, 1, -6);
+      t.step(0.05);
+      const warping = a.balls[0]?.warping === true;
+      let fired = null, state = null, cd = null, ready = null;
+      if (fire) {
+        t.give('B');
+        fired = a.fireRightPower();
+        state = a.balls[0];
+        cd = a.slots.right.cooldown; ready = a.slots.right.ready;
+      }
+      let n = 0; while (a.balls[0]?.warping && n++ < 40) t.step(0.05);
+      const e = a.balls[0];
+      return { warping, fired, cd, ready, state, exit: { vx: e.vx, vy: e.vy, speed: e.speed, charged: e.charged ?? 0, slamT: e.slamT ?? 0 } };
+    };
+    const ctrl = run(false), hit = run(true);
+    return { ctrl, hit };
+  })()`);
+  check('Gravity Slam refuses a ball in portal transit (returns false)', warpSlam.hit.warping === true && warpSlam.hit.fired === false, `warping=${warpSlam.hit.warping} fired=${warpSlam.hit.fired}`);
+  check('Gravity Slam refused mid-warp spends 0 cooldown and stays ready', warpSlam.hit.cd === 0 && warpSlam.hit.ready === true, `cd=${warpSlam.hit.cd} ready=${warpSlam.hit.ready}`);
+  check('Gravity Slam refused mid-warp leaves the ball uncharged', !warpSlam.hit.state?.charged && !(warpSlam.hit.state?.slamT > 0), `charged=${warpSlam.hit.state?.charged} slamT=${warpSlam.hit.state?.slamT}`);
+  check('Gravity Slam refused mid-warp leaves the fair warp exit velocity intact', warpSlam.hit.exit.charged === 0 && Math.abs(warpSlam.hit.exit.vx - warpSlam.ctrl.exit.vx) < 1e-9 && Math.abs(warpSlam.hit.exit.vy - warpSlam.ctrl.exit.vy) < 1e-9 && Math.abs(warpSlam.hit.exit.speed - warpSlam.ctrl.exit.speed) < 1e-9,
+    `exit=(${warpSlam.hit.exit.vx.toFixed(3)}, ${warpSlam.hit.exit.vy.toFixed(3)}) control=(${warpSlam.ctrl.exit.vx.toFixed(3)}, ${warpSlam.ctrl.exit.vy.toFixed(3)})`);
+
+  // 20b. Mixed free + warping ball: only the free ball is aimed; the warping ball keeps its stored exit.
+  const mixed = await evaluate(`(() => {
+    const a = window.__ARCHANOID__, t = window.__t;
+    a.jumpToStage(5);
+    const p = a.portals[0];
+    a.placeTestBall(-3.2, -1.2, 1, -4, 0);
+    t.give('M');                                            // split into three free balls
+    a.placeTestBall(p.ax, p.ay, 1, -6, 1);                  // send ball 1 into the portal
+    t.step(0.05);
+    const bs = a.balls;
+    const wIdx = bs.findIndex(b => b.warping);
+    const freeIdx = bs.findIndex(b => !b.warping && !b.docked);
+    const out0 = wIdx >= 0 ? bs[wIdx].warpOut : null;
+    t.give('B');
+    const fired = a.fireRightPower();
+    const cd = a.slots.right.cooldown, ready = a.slots.right.ready;
+    const after = a.balls;
+    const out1 = wIdx >= 0 ? after[wIdx].warpOut : null;
+    const freeCharged = after[freeIdx]?.charged ?? 0;
+    const warpCharged = after[wIdx]?.charged ?? 0, warpSlamT = after[wIdx]?.slamT ?? 0;
+    let n = 0; while (a.balls[wIdx]?.warping && n++ < 40) t.step(0.05);
+    const e = a.balls[wIdx];
+    return { count: bs.length, wIdx, freeIdx, out0, out1, fired, cd, ready, freeCharged, warpCharged, warpSlamT,
+      exit: e && { charged: e.charged ?? 0, slamT: e.slamT ?? 0, speed: e.speed, mag: Math.hypot(e.vx, e.vy) } };
+  })()`);
+  check('Mixed free+warping: Gravity Slam fires and aims the free ball', mixed.fired === true && mixed.freeCharged === 2 && mixed.cd > 0 && mixed.ready === false,
+    `fired=${mixed.fired} freeCharged=${mixed.freeCharged} cd=${mixed.cd}`);
+  check('Mixed free+warping: the warping ball is not charged and keeps its stored exit', mixed.wIdx >= 0 && mixed.warpCharged === 0 && !(mixed.warpSlamT > 0) && JSON.stringify(mixed.out0) === JSON.stringify(mixed.out1) && mixed.exit?.charged === 0 && Math.abs(mixed.exit.mag - mixed.exit.speed) < 0.01,
+    `wIdx=${mixed.wIdx} warpCharged=${mixed.warpCharged} slamT=${mixed.warpSlamT} out=${JSON.stringify(mixed.out0)}->${JSON.stringify(mixed.out1)}`);
+
+  // 20c. Nova while every flying ball is mid-portal: refuse and spend nothing.
+  const novaWarp = await evaluate(`(() => {
+    const a = window.__ARCHANOID__, t = window.__t;
+    a.jumpToStage(5);
+    const p = a.portals[0];
+    a.placeTestBall(p.ax, p.ay, 1, -6);
+    t.step(0.05);
+    const warping = a.balls[0]?.warping === true;
+    t.give('N');
+    const fired = a.fireRightPower();
+    return { warping, fired, cd: a.slots.right.cooldown, ready: a.slots.right.ready, novas: t.count('nova') };
+  })()`);
+  check('Nova refuses when every flying ball is mid-portal', novaWarp.warping === true && novaWarp.fired === false && novaWarp.novas === 0, JSON.stringify(novaWarp));
+  check('Nova refused mid-warp spends 0 cooldown and stays ready', novaWarp.cd === 0 && novaWarp.ready === true, `cd=${novaWarp.cd} ready=${novaWarp.ready}`);
+
+  // 20d. Gravity Slam with no breakable brick left: refuse and spend nothing.
+  const noBrick = await evaluate(`(() => {
+    const a = window.__ARCHANOID__;
+    window.__t.launch();
+    window.__t.give('B');
+    const left = a.keepBricks(0);
+    const fired = a.fireRightPower();
+    return { left, fired, cd: a.slots.right.cooldown, ready: a.slots.right.ready };
+  })()`);
+  check('Gravity Slam refuses with no brick in play', noBrick.left === 0 && noBrick.fired === false && noBrick.cd === 0 && noBrick.ready === true, JSON.stringify(noBrick));
+
+  // 20e. Lightning Storm with no live target: refuse and spend nothing.
+  const noStorm = await evaluate(`(() => {
+    const a = window.__ARCHANOID__;
+    window.__t.launch();
+    window.__t.give('Z');
+    const left = a.keepBricks(0);
+    const fired = a.fireMiddlePower();
+    return { left, fired, cd: a.slots.middle.cooldown, ready: a.slots.middle.ready };
+  })()`);
+  check('Lightning Storm refuses with no live target', noStorm.left === 0 && noStorm.fired === false && noStorm.cd === 0 && noStorm.ready === true, JSON.stringify(noStorm));
+
+  // 20f. Weapon pool exhausted: no shot leaves the ship, so no recharge.
+  const weapon = await evaluate(`(() => {
+    const a = window.__ARCHANOID__, t = window.__t;
+    if (typeof a.fireTestWeaponCycle !== 'function') return { unsupported: true };
+    t.launch(); t.give('L');
+    const normal = a.fireTestWeaponCycle();
+    const cdNormal = a.slots.left.cooldown;
+    t.step(1.2);                                            // let the first volley clear the arena
+    for (let i = 0; i < 80; i++) a.fireTestWeapon();        // fill every pooled laser slot
+    const flooded = a.lasers.length;
+    const tick = a.fireTestWeaponCycle();
+    return { unsupported: false, normal, cdNormal, flooded, tick, cd: a.slots.left.cooldown };
+  })()`);
+  if (weapon.unsupported) console.log('  SKIP weapon spend gate: fireTestWeaponCycle missing on the page under test');
+  else {
+    check('Weapon fires normally when a pooled slot is free', weapon.normal === true && weapon.cdNormal > 0, `fired=${weapon.normal} cd=${weapon.cdNormal}`);
+    check('Weapon spends no cooldown when the projectile pool is full', weapon.flooded > 0 && weapon.tick === false && weapon.cd === 0, `pooled=${weapon.flooded} tick=${weapon.tick} cd=${weapon.cd}`);
+  }
+}
+
 try {
   if (!baseUrl) {
     const started = await startServer(opt.dir);
@@ -307,6 +432,12 @@ try {
   check('bricks loaded on boot', boot.bricks > 0, `bricksRemaining=${boot.bricks}`);
   check('no console errors on boot', consoleErrors.length === 0 && pageErrors.length === 0,
     `console=${consoleErrors.length} page=${pageErrors.length}${consoleErrors[0] ? ' first: ' + consoleErrors[0] : ''}`);
+
+  if (opt.rf2) {
+    await rf2WarpCooldownTests();
+    exitCode = failed === 0 ? 0 : 1;
+    throw { __stop: true };                             // targeted run: skip the rest of the suite
+  }
 
   // ---------- 1+3. start, mouse sweep, cursor, lag ----------
   section('1. Start round + 1:1 mouse sweep (9%/50%/91%) + cursor + lag');
@@ -870,6 +1001,9 @@ try {
     return { flying2, twoFlying, flying, docked, oneFlying }; })()`);
   check('CLUSTER NOVA lights only with 2+ flying balls, never 1 flying + docked', clusterBadge.flying2 >= 2 && clusterBadge.twoFlying === true && clusterBadge.flying === 1 && clusterBadge.docked >= 1 && clusterBadge.oneFlying === false, JSON.stringify(clusterBadge));
 
+  // ---------- 20. RF-2 warp/cooldown audit ----------
+  await rf2WarpCooldownTests();
+
   // ---------- 9. reach: 50 seeded runs ----------
   section('9. Reach: 50 seeded deterministic runs (#seed=1..50)');
   const errBeforeReach = consoleErrors.length + pageErrors.length;
@@ -910,7 +1044,7 @@ try {
 
   exitCode = failed === 0 ? 0 : 1;
 } catch (e) {
-  if (e && e.rf1Done) exitCode = failed === 0 ? 0 : 1;      // --rf1 stops cleanly after its block
+  if (e && (e.__stop || e.rf1Done)) exitCode = failed === 0 ? 0 : 1;  // targeted --rf1/--rf2 run stops cleanly
   else {
     console.error(`\nFATAL: ${e.stack || e.message}`);
     failed++;
