@@ -100,6 +100,7 @@
   body.narrow .act svg.mouse { width: 16px; height: 22px; }
   body.narrow .pill { font-size: 11px; grid-template-rows: 14px 3px; }
   body.narrow .pill b { width: 16px; height: 16px; font-size: 11px; }
+  .pill b svg { width: 72%; height: 72%; display: block; }
   #banner { position: fixed; left: 0; right: 0; top: 44%; text-align: center; pointer-events: none; opacity: 0; transition: opacity .4s; text-shadow: 0 2px 14px color-mix(in srgb, var(--background) 92%, transparent); }
   #banner.show { opacity: 1; }
   #banner small { display: block; font-size: 16px; letter-spacing: 6px; color: color-mix(in srgb, var(--foreground) 82%, var(--background)); }
@@ -1232,15 +1233,15 @@ function chord(base, type = 'triangle') { [0, 4, 7].forEach((s, i) => sound(base
 
 // ---- particles, shards, rings, lightning: everything pooled, nothing allocated per frame ----
 const DARK = PALETTE.mode === 'dark';
-const PMAX = 2800;
+const PMAX = 4200;
 const pPos = new Float32Array(PMAX * 3), pCol = new Float32Array(PMAX * 3), pSize = new Float32Array(PMAX), pAlpha = new Float32Array(PMAX);
 const pVel = new Float32Array(PMAX * 3), pLife = new Float32Array(PMAX), pMax = new Float32Array(PMAX), pS0 = new Float32Array(PMAX), pGrav = new Float32Array(PMAX), pDrag = new Float32Array(PMAX);
 let pCursor = 0, pActive = 0, pGeo, shardMesh, ringMesh, boltLines, tetherLines, dustGeo;
 const pUniforms = { uScale: { value: 400 } };
-const SHARDS = 520, RINGS = 72, BOLTS = 32, BOLT_SEGS = 7, TETHERS = 64, DUST = 320;
+const SHARDS = 520, RINGS = 96, BOLTS = 72, BOLT_SEGS = 7, TETHERS = 64, DUST = 320;
 const shard = { pos: new Float32Array(SHARDS * 3), vel: new Float32Array(SHARDS * 3), rot: new Float32Array(SHARDS * 3), spin: new Float32Array(SHARDS * 3), life: new Float32Array(SHARDS), max: new Float32Array(SHARDS), size: new Float32Array(SHARDS) };
 const ring = { x: new Float32Array(RINGS), y: new Float32Array(RINGS), z: new Float32Array(RINGS), r0: new Float32Array(RINGS), r1: new Float32Array(RINGS), life: new Float32Array(RINGS), max: new Float32Array(RINGS), col: Array.from({ length: RINGS }, () => new THREE.Color()) };
-const bolt = { col: Array.from({ length: BOLTS }, () => new THREE.Color()), x0: new Float32Array(BOLTS), y0: new Float32Array(BOLTS), x1: new Float32Array(BOLTS), y1: new Float32Array(BOLTS), life: new Float32Array(BOLTS) };
+const bolt = { col: Array.from({ length: BOLTS }, () => new THREE.Color()), x0: new Float32Array(BOLTS), y0: new Float32Array(BOLTS), x1: new Float32Array(BOLTS), y1: new Float32Array(BOLTS), life: new Float32Array(BOLTS), max: new Float32Array(BOLTS), h: new Float32Array(BOLTS) };
 let shardCursor = 0, ringCursor = 0, boltCursor = 0, shardActive = 0, ringActive = 0, _shardsNew = false, _ringsNew = false;
 const _dummy = new THREE.Object3D(), _c = new THREE.Color(), _c2 = new THREE.Color(), _bg = new THREE.Color(PALETTE.background), _black = new THREE.Color(0, 0, 0);
 const FX = {};                                          // named effect colours, all from PALETTE
@@ -1284,10 +1285,10 @@ function ringAt(x, y, h, r0, r1, color, life = 0.45) {
   ring.col[k].copy(color);
   _ringsNew = true;
 }
-function boltAt(x0, y0, x1, y1, color = FX.zap) {
+function boltAt(x0, y0, x1, y1, color = FX.zap, life = 0.22) {
   const k = boltCursor; boltCursor = (boltCursor + 1) % BOLTS;
   bolt.col[k].copy(color);
-  bolt.x0[k] = x0; bolt.y0[k] = y0; bolt.x1[k] = x1; bolt.y1[k] = y1; bolt.life[k] = 0.22;
+  bolt.x0[k] = x0; bolt.y0[k] = y0; bolt.x1[k] = x1; bolt.y1[k] = y1; bolt.life[k] = bolt.max[k] = life; bolt.h[k] = 0.4 + Math.random() * 0.9;
 }
 function fireworks(n = 6) {
   for (let f = 0; f < n; f++) {
@@ -1297,6 +1298,214 @@ function fireworks(n = 6) {
       emitP(x, 3 + f * 0.3, -y, Math.cos(a) * Math.cos(e) * s, Math.sin(e) * s + 3, Math.sin(a) * Math.cos(e) * s, col, 0.3, 1.2 + Math.random() * 0.6, -7, 0.8);
     }
     ringAt(x, y, 3, 0.2, 4, col, 0.7);
+  }
+}
+
+// ---- elemental layer: fire plumes, frost crystals, tornados, flash cores, arena lights, camera kinetics.
+// Every pool is sized here and its meshes made once in buildElements(); spawning only writes into slots. ----
+const FIRES = 24, FROST = 56, TWISTERS = 6, TW_RINGS = 10, FLASHES = 10, LIGHTS = 1;
+const plume = { x: new Float32Array(FIRES), y: new Float32Array(FIRES), k: new Float32Array(FIRES), life: new Float32Array(FIRES), max: new Float32Array(FIRES) };
+const frost = { pos: new Float32Array(FROST * 3), rot: new Float32Array(FROST * 3), spin: new Float32Array(FROST * 3), ph: new Float32Array(FROST), size: new Float32Array(FROST) };
+const twist = { x: new Float32Array(TWISTERS), y: new Float32Array(TWISTERS), s: new Float32Array(TWISTERS), life: new Float32Array(TWISTERS), max: new Float32Array(TWISTERS), col: Array.from({ length: TWISTERS }, () => new THREE.Color()) };
+const flash = { x: new Float32Array(FLASHES), y: new Float32Array(FLASHES), r: new Float32Array(FLASHES), life: new Float32Array(FLASHES), max: new Float32Array(FLASHES), col: Array.from({ length: FLASHES }, () => new THREE.Color()) };
+const arenaLights = [], lightLife = new Float32Array(LIGHTS), lightMax = new Float32Array(LIGHTS), lightPow = new Float32Array(LIGHTS);
+let plumeCursor = 0, twistCursor = 0, flashCursor = 0, lightCursor = 0, frostAmt = 0, frostMesh, twistMesh, flashMesh;
+const cam = { kx: 0, ky: 0, vx: 0, vy: 0, roll: 0, vroll: 0, fov: 0, vfov: 0, ax: 0, ay: 0, ar: 0, af: 0 };
+const vfxStats = { fire: 0, ice: 0, tornado: 0, lightning: 0, flash: 0, lights: 0, shake: 0, kick: 0, fovPunch: 0, roll: 0, drawCalls: 0, triggers: { fire: 0, ice: 0, tornado: 0, lightning: 0, flash: 0, kick: 0 } };
+
+function plumeAt(x, y, k = 1, life = 0.9) {
+  const i = plumeCursor; plumeCursor = (plumeCursor + 1) % FIRES;
+  plume.x[i] = x; plume.y[i] = y; plume.k[i] = k; plume.max[i] = plume.life[i] = life;
+  vfxStats.triggers.fire++;
+  for (let n = 0; n < 26 * k; n++) emitP(x + rr(0.3 * k), 0.25, -y + rr(0.3 * k), rr(3) * k, 1 + Math.random() * 5, rr(3) * k, FX.core, 0.6 * k, 0.32, 3, 3);
+  ringAt(x, y, 0.05, 0.3, 2.4 * k, FX.scorch, 0.9);
+}
+function twisterAt(x, y, s, life, color) {
+  const i = twistCursor; twistCursor = (twistCursor + 1) % TWISTERS;
+  twist.x[i] = x; twist.y[i] = y; twist.s[i] = s; twist.max[i] = twist.life[i] = life; twist.col[i].copy(color);
+  vfxStats.triggers.tornado++;
+}
+function flashAt(x, y, r, color, power = 1) {
+  const i = flashCursor; flashCursor = (flashCursor + 1) % FLASHES;
+  flash.x[i] = x; flash.y[i] = y; flash.r[i] = r; flash.max[i] = flash.life[i] = 0.14; flash.col[i].copy(color);
+  vfxStats.triggers.flash++;
+  lightAt(x, y, color, power);
+}
+function lightAt(x, y, color, power = 1) {
+  let i = lightCursor; lightCursor = (lightCursor + 1) % LIGHTS;
+  const L = arenaLights[i];
+  if (!L) return;
+  L.color.copy(color); L.position.set(x, 1.6, -y);
+  lightPow[i] = (DARK ? 110 : 55) * power; lightMax[i] = lightLife[i] = 0.24;
+}
+// a camera punch: kicked away from where the blast happened, a roll, and the lens pulled in
+function kick(x, y, amt, fov = 0) {
+  const dx = camera.position.x - x, dz = camera.position.z + y, l = Math.hypot(dx, dz) || 1;
+  cam.vx += dx / l * amt * 7; cam.vy += amt * 5;
+  cam.vroll += (Math.random() < 0.5 ? -1 : 1) * amt * 0.35 + (x > 0 ? -1 : 1) * amt * 0.2;
+  cam.vfov += fov * 30;
+  shake = Math.max(shake, amt * 0.9);
+  vfxStats.triggers.kick++;
+}
+function frostStorm() {
+  vfxStats.triggers.ice++;
+  for (let i = 0; i < FROST; i++) {
+    frost.pos.set([rr(ARENA_HALF_W), 0.6 + Math.random() * 3.4, rr(ARENA_HALF_H)], i * 3);
+    frost.rot.set([rr(3), rr(3), rr(3)], i * 3);
+    frost.spin.set([rr(3), rr(5), rr(3)], i * 3);
+    frost.ph[i] = Math.random() * 6.28; frost.size[i] = 0.6 + Math.random() * 1.1;
+  }
+}
+// forked 3D lightning: the main stroke, then 2-3 shorter flickering forks off its body
+function lightning(x0, y0, x1, y1, color, forks = 3) {
+  boltAt(x0, y0, x1, y1, color); boltAt(x0, y0, x1, y1, FX.core);
+  vfxStats.triggers.lightning++;
+  for (let f = 0; f < forks; f++) {
+    const t = 0.3 + Math.random() * 0.5, mx = x0 + (x1 - x0) * t, my = y0 + (y1 - y0) * t;
+    boltAt(mx, my, mx + rr(2.2), my + rr(2.2), color, 0.12 + Math.random() * 0.1);
+  }
+  burst(x1, y1, 0.5, 14, color, 7, 0.3, 0.18, 6, -14);
+  ringAt(x1, y1, 0.45, 0.2, 1.4, color, 0.28); ringAt(x1, y1, 0.3, 0.2, 2.2, FX.core, 0.22);
+}
+
+function buildElements() {
+  const blend = DARK ? THREE.AdditiveBlending : THREE.NormalBlending;
+  frostMesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.16, 0).scale(0.6, 1.8, 0.6), new THREE.MeshStandardMaterial({ color: FX.pw.S, emissive: FX.pw.S, emissiveIntensity: DARK ? 1.1 : 0.15, flatShading: true, metalness: 0.6, roughness: 0.15, transparent: true, opacity: 0.92 }), FROST);
+  twistMesh = new THREE.InstancedMesh(new THREE.TorusGeometry(1, DARK ? 0.035 : 0.05, 5, 28, Math.PI * 1.35).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: DARK ? 0.85 : 0.75, blending: blend, side: THREE.DoubleSide }), TWISTERS * TW_RINGS);
+  flashMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: DARK ? 0.9 : 0.55, blending: blend }), FLASHES);
+  _dummy.position.set(0, 0, 0); _dummy.rotation.set(0, 0, 0); _dummy.scale.setScalar(0); _dummy.updateMatrix();
+  for (const m of [frostMesh, twistMesh, flashMesh]) {
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.count = 0;
+    for (let i = 0; i < m.instanceMatrix.count; i++) { m.setMatrixAt(i, _dummy.matrix); m.setColorAt(i, _c.set(PALETTE.foreground)); }
+    scene.add(m);
+  }
+  renderer.info.autoReset = false;                     // counted over every pass of a frame, read by vfxStats
+  for (let i = 0; i < LIGHTS; i++) { const L = new THREE.PointLight(PALETTE.orange, 0, 14, 1.5); L.position.set(0, -50, 0); scene.add(L); arenaLights.push(L); }
+}
+
+function drawElements(dt, t) {
+  const playing = state === 'playing';
+  // fire plumes: white-hot core, flame tongues licking upward, embers spiralling off the top
+  let fires = 0;
+  for (let i = 0; i < FIRES; i++) {
+    if (plume.life[i] <= 0) continue;
+    plume.life[i] -= dt; fires++;
+    const f = plume.life[i] / plume.max[i], k = plume.k[i], x = plume.x[i], z = -plume.y[i], n = Math.ceil(4 * k * f);
+    for (let q = 0; q < n; q++) {
+      const a = Math.random() * 6.28, r = Math.random() * 0.55 * k;
+      emitP(x + Math.cos(a) * r, 0.15, z + Math.sin(a) * r, -Math.cos(a) * 0.6, 2.5 + Math.random() * 3 * k, -Math.sin(a) * 0.6, q % 3 === 0 ? FX.core : q % 3 === 1 ? FX.flame : FX.explode, (0.55 + Math.random() * 0.4) * k, 0.45 + Math.random() * 0.3, 5, 2.2);
+    }
+    if (Math.random() < 0.8) emitP(x + rr(0.5 * k), 0.8 + Math.random(), z + rr(0.5 * k), rr(2), 3 + Math.random() * 3, rr(2), FX.ember, 0.14, 1 + Math.random() * 0.6, 1.5, 0.8);
+  }
+  // frost crystals tumble and glitter while time is frozen
+  const frozen = playing && world.slowT > 0;
+  frostAmt = THREE.MathUtils.damp(frostAmt, frozen ? 1 : 0, frozen ? 6 : 3, dt);
+  frostMesh.count = frostAmt > 0.02 ? FROST : 0;
+  if (frostMesh.count) {
+    for (let i = 0; i < FROST; i++) {
+      const j = i * 3, s = frost.size[i] * frostAmt * (0.85 + 0.25 * Math.sin(t * 7 + frost.ph[i]));
+      for (let a = 0; a < 3; a++) frost.rot[j + a] += frost.spin[j + a] * dt;
+      _dummy.position.set(frost.pos[j] + Math.sin(t * 0.7 + frost.ph[i]) * 0.3, frost.pos[j + 1] + Math.sin(t * 1.3 + frost.ph[i]) * 0.25, frost.pos[j + 2]);
+      _dummy.rotation.set(frost.rot[j], frost.rot[j + 1], frost.rot[j + 2]);
+      _dummy.scale.setScalar(s); _dummy.updateMatrix();
+      frostMesh.setMatrixAt(i, _dummy.matrix);
+    }
+    frostMesh.instanceMatrix.needsUpdate = true;
+    if (frozen && Math.random() < 0.5) { const i = (Math.random() * FROST) | 0; emitP(frost.pos[i * 3], frost.pos[i * 3 + 1], frost.pos[i * 3 + 2], rr(0.3), -0.4, rr(0.3), FX.ice, 0.22, 0.5, -1, 1); }
+  }
+  // tornados: stacked counter-rotating arcs, narrow at the tip and wide at the crown, sucking debris up a spiral
+  let tw = 0, ti = 0;
+  if (world.well) {                                    // the Gravity Vortex is a standing tornado
+    twist.x[0] = world.well.x; twist.y[0] = world.well.y; twist.s[0] = 1; twist.max[0] = 1; twist.life[0] = Math.max(twist.life[0], 0.5); twist.col[0].copy(FX.pw.B);
+  }
+  for (let i = 0; i < TWISTERS; i++) {
+    if (twist.life[i] <= 0) continue;
+    if (!(world.well && i === 0)) twist.life[i] -= dt;
+    tw++;
+    const f = Math.min(1, twist.life[i] / twist.max[i] * 3, (twist.max[i] - twist.life[i]) * 8 + 0.2), s = twist.s[i] * f;
+    for (let r = 0; r < TW_RINGS; r++) {
+      const h = r / (TW_RINGS - 1), rad = (0.18 + 1.5 * h * h) * s, wob = 0.25 * h * s;
+      _dummy.position.set(twist.x[i] + Math.sin(t * 3 + h * 4) * wob, 0.1 + h * 3.2 * s, -twist.y[i] + Math.cos(t * 2.6 + h * 4) * wob);
+      _dummy.rotation.set(Math.sin(t * 2 + r) * 0.12, t * (r % 2 ? -7 : 9) + r, 0);
+      _dummy.scale.set(rad, 1, rad); _dummy.updateMatrix();
+      twistMesh.setMatrixAt(ti, _dummy.matrix);
+      twistMesh.setColorAt(ti, _c.copy(twist.col[i]).lerp(r % 3 === 0 ? FX.core : twist.col[i], 0.5).multiplyScalar(DARK ? 0.5 + 0.5 * h : 1));
+      ti++;
+    }
+    if (playing || i === 0) for (let q = 0; q < 2; q++) {
+      const h = Math.random(), a = Math.random() * 6.28, rad = (0.2 + 1.4 * h * h) * s;
+      emitP(twist.x[i] + Math.cos(a) * rad, 0.1 + h * 3.2 * s, -twist.y[i] + Math.sin(a) * rad, -Math.sin(a) * 5 * s, 2.5, Math.cos(a) * 5 * s, q ? twist.col[i] : FX.core, 0.2, 0.4, 2, 1);
+    }
+  }
+  twistMesh.count = ti;
+  if (ti) { twistMesh.instanceMatrix.needsUpdate = true; twistMesh.instanceColor.needsUpdate = true; }
+  // flash cores: a blinding sphere that swells and dies in a blink
+  let fl = 0;
+  for (let i = 0; i < FLASHES; i++) {
+    if (flash.life[i] <= 0) continue;
+    flash.life[i] -= dt;
+    if (flash.life[i] <= 0) continue;
+    const f = flash.life[i] / flash.max[i];
+    _dummy.position.set(flash.x[i], 0.6, -flash.y[i]); _dummy.rotation.set(0, 0, 0);
+    _dummy.scale.setScalar(flash.r[i] * (1.15 - f * 0.85)); _dummy.updateMatrix();
+    flashMesh.setMatrixAt(fl, _dummy.matrix);
+    flashMesh.setColorAt(fl, _c.copy(FX.core).lerp(flash.col[i], 1 - f).lerp(DARK ? _black : _bg, (1 - f) * 0.7));
+    fl++;
+  }
+  flashMesh.count = fl;
+  if (fl) { flashMesh.instanceMatrix.needsUpdate = true; flashMesh.instanceColor.needsUpdate = true; }
+  // arena lights: a violent flash that lights the floor, walls and bricks, then falls away
+  let lit = 0;
+  for (let i = 0; i < LIGHTS; i++) {
+    const L = arenaLights[i];
+    if (lightLife[i] > 0) { lightLife[i] -= dt; lit++; const f = Math.max(0, lightLife[i] / lightMax[i]); L.intensity = lightPow[i] * f * f; }
+    else if (L.intensity) L.intensity = 0;
+  }
+  Object.assign(vfxStats, { fire: fires, ice: frostMesh.count, tornado: tw, flash: fl, lights: lit });
+}
+
+// camera kinetics, run in draw before the frame's own tremor: damped springs for kick, roll and lens punch
+function drawCamera(dt) {
+  camera.position.x -= cam.ax; camera.position.y -= cam.ay; camera.rotation.z -= cam.ar;
+  const spring = (p, v, k, c) => { const a = -k * p - c * v; return a; };
+  const steps = Math.max(1, Math.ceil(dt / (1 / 240))), h = dt / steps;
+  for (let s = 0; s < steps; s++) {
+    cam.vx += spring(cam.kx, cam.vx, 260, 16) * h; cam.kx += cam.vx * h;
+    cam.vy += spring(cam.ky, cam.vy, 260, 16) * h; cam.ky += cam.vy * h;
+    cam.vroll += spring(cam.roll, cam.vroll, 200, 14) * h; cam.roll += cam.vroll * h;
+    cam.vfov += spring(cam.fov, cam.vfov, 180, 15) * h; cam.fov += cam.vfov * h;
+  }
+  const tremor = shake * shake;                        // multi-axis tremor on top of the frame's jitter
+  cam.ax = clamp(cam.kx, -1.2, 1.2) + Math.sin(gameTime * 71) * tremor * 0.25;
+  cam.ay = clamp(cam.ky, -1, 1) + Math.sin(gameTime * 53 + 1) * tremor * 0.2;
+  cam.ar = clamp(cam.roll, -0.06, 0.06) + Math.sin(gameTime * 37) * tremor * 0.025;
+  camera.position.x += cam.ax; camera.position.y += cam.ay; camera.rotation.z += cam.ar;
+  const fov = 42 - clamp(cam.fov, -1, 3.5);
+  vfxStats.drawCalls = renderer.info.render.calls; renderer.info.reset();
+  if (Math.abs(fov - camera.fov) > 1e-3) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  Object.assign(vfxStats, { shake: +shake.toFixed(3), kick: +Math.hypot(cam.kx, cam.ky).toFixed(3), fovPunch: +(42 - fov).toFixed(3), roll: +cam.ar.toFixed(4) });
+}
+
+// extra elemental dressing on world events (gameplay already handled in onWorldEvent)
+function elementalEvent(type, data) {
+  if (type === 'brick') {
+    const b = data.brick;
+    if (world.slowT > 0) { burst(b.x, b.y, 0.45, 12, FX.ice, 6, 0.4, 0.2, 5); shards(b.x, b.y, 4, FX.pw.S, 5); }
+    if (b.type === 'boss') { plumeAt(b.x + rr(0.6), b.y + rr(0.4), 0.7, 0.5); flashAt(b.x, b.y, 1.4, FX.orb, 0.8); kick(b.x, b.y, 0.2, 0.8); }
+    if (data.destroyed && comboTier(combo) >= 8) plumeAt(b.x, b.y, 0.5, 0.45);
+  } else if (type === 'explode') {
+    const b = data.brick;
+    flashAt(b.x, b.y, 1.6, FX.explode, 1); plumeAt(b.x, b.y, 1, 0.8);
+    ringAt(b.x, b.y, 0.1, 0.4, 4.6, FX.flame, 0.6);
+    kick(b.x, b.y, 0.35, 1.5); hitStop = Math.max(hitStop, 0.04);
+  } else if (type === 'warp') {
+    const pc = FX.portalPair[(data.pair ?? 0) % 2];
+    twisterAt(data.x0, data.y0, 0.45, 0.5, pc); twisterAt(data.x1, data.y1, 0.45, 0.5, pc);
+    boltAt(data.x0, data.y0, data.x1, data.y1, FX.core, 0.25); lightAt(data.x1, data.y1, pc, 0.6);
+  } else if (type === 'phase2') {
+    flashAt(data.boss.x, data.boss.y, 3, FX.orb, 1.3); kick(data.boss.x, data.boss.y, 0.6, 3); twisterAt(data.boss.x, data.boss.y, 1.2, 1.4, FX.orb);
+  } else if (type === 'zap') {
+    if (Math.random() < 0.5) boltAt(data.x0, data.y0, data.x1 + rr(1), data.y1 + rr(1), FX.core, 0.1);
   }
 }
 
@@ -1344,28 +1553,38 @@ const VFX = {
     shards(x, y, 32, FX.pw.N, 9);
     burst(x, y, 0.5, 46, FX.pw.N, 11, 0.7, 0.32, 6); burst(x, y, 0.5, 20, FX.hot, 6, 0.5, 0.36, 3);
     noise(0.4, 0.3, 600); sound(60, 0.45, 'sine', 28, 0.4);
-    shake = Math.max(shake, 0.55); hitStop = Math.max(hitStop, 0.04);
+    flashAt(x, y, 2.6 * k, FX.core, 1.4); plumeAt(x, y, 1.5 * k, 1.1); plumeAt(x + 1.2, y + 0.6, 0.8, 0.8); plumeAt(x - 1.2, y - 0.4, 0.8, 0.8);
+    ringAt(x, y, 0.08, 0.4, 5.5 * k, FX.flame, 0.75); ringAt(x, y, 0.2, 0.3, 7 * k, FX.scorch, 1);
+    kick(x, y, 0.75, 3.5); hitStop = Math.max(hitStop, 0.06);
   },
   meteor({ balls }) {
-    for (const b of balls) { ringAt(b.x, b.y, 0.4, 0.3, 2.8, FX.pw.W, 0.5); burst(b.x, b.y, 0.4, 30, FX.pw.W, 8, 0.5, 0.3, 4); }
-    sound(110, 0.5, 'sawtooth', 660, 0.12); noise(0.3, 0.2, 1800); shake = Math.max(shake, 0.3);
+    for (const b of balls) { ringAt(b.x, b.y, 0.4, 0.3, 2.8, FX.pw.W, 0.5); burst(b.x, b.y, 0.4, 30, FX.pw.W, 8, 0.5, 0.3, 4); plumeAt(b.x, b.y, 0.9, 0.7); flashAt(b.x, b.y, 1.2, FX.flame, 0.8); }
+    sound(110, 0.5, 'sawtooth', 660, 0.12); noise(0.3, 0.2, 1800); kick(balls[0]?.x ?? 0, balls[0]?.y ?? 0, 0.45, 2.2);
   },
   slam({ ball, target }) {
     ringAt(ball.x, ball.y, 0.4, 2.4, 0.3, FX.pw.B, 0.4);
     boltAt(ball.x, ball.y, target.x, target.y, FX.pw.B);
     burst(ball.x, ball.y, 0.4, 22, FX.pw.B, 7, 0.45, 0.26);
-    sound(880, 0.25, 'sine', 110, 0.14); shake = Math.max(shake, 0.25);
+    sound(880, 0.25, 'sine', 110, 0.14); twisterAt(ball.x, ball.y, 0.9, 1.3, FX.pw.B); lightAt(ball.x, ball.y, FX.pw.B, 0.8); kick(ball.x, ball.y, 0.3, 1.5);
+  },
+  sink() {
+    const y = -ARENA_HALF_H + 1.2;
+    twisterAt(0, y, 1.3, 1.6, FX.pw.V); ringAt(0, y, 0.1, 5, 0.3, FX.pw.V, 0.8); lightAt(0, y, FX.pw.V, 0.8); kick(0, y, 0.25, 1);
   },
   storm({ x, y, hits }) {
     for (const o of hits) {
-      boltAt(x, y, o.x, o.y, FX.pw.Z); boltAt(x + rr(0.3), y, o.x, o.y, FX.pw.Z);
+      lightning(x, y, o.x, o.y, FX.pw.Z, 2 + (Math.random() < 0.5 ? 1 : 0)); boltAt(x + rr(0.3), y, o.x, o.y, FX.pw.Z, 0.3);
       burst(o.x, o.y, 0.45, 14, FX.pw.Z, 6, 0.35, 0.22); ringAt(o.x, o.y, 0.4, 0.2, 1.3, FX.pw.Z, 0.3);
     }
-    burst(x, y, 0.5, 24, FX.pw.Z, 6, 0.4, 0.24, 5);
-    noise(0.25, 0.25, 5000); sound(2600, 0.3, 'sawtooth', 200, 0.1); shake = Math.max(shake, 0.35);
+    burst(x, y, 0.5, 24, FX.pw.Z, 6, 0.4, 0.24, 5); flashAt(x, y, 1.2, FX.pw.Z, 1);
+    if (hits[0]) lightAt(hits[0].x, hits[0].y, FX.pw.Z, 1.2);
+    noise(0.25, 0.25, 5000); sound(2600, 0.3, 'sawtooth', 200, 0.1); kick(x, y, 0.5, 2.5); hitStop = Math.max(hitStop, 0.03);
   },
   chrono() {
     ringAt(paddle.x, paddle.y, 0.3, 0.5, 18, FX.pw.S, 0.9); ringAt(0, 0, 0.3, 14, 0.5, FX.pw.S, 0.7);
+    ringAt(paddle.x, paddle.y, 0.06, 0.5, 22, FX.ice, 1.2); ringAt(paddle.x, paddle.y, 0.5, 0.3, 16, FX.core, 0.8);
+    for (let i = 0; i < 120; i++) { const a = Math.random() * 6.28, s = 8 + Math.random() * 10; emitP(paddle.x, 0.3, -paddle.y, Math.cos(a) * s, Math.random() * 2, Math.sin(a) * s, i % 3 ? FX.ice : FX.pw.S, 0.3, 0.9, -2, 1.2); }
+    shards(paddle.x, paddle.y, 40, FX.pw.S, 10); frostStorm(); flashAt(paddle.x, paddle.y, 2, FX.ice, 1); kick(paddle.x, paddle.y, 0.35, 2);
     sound(880, 0.7, 'sine', 110, 0.12);
   },
   shieldUp() {
@@ -1373,22 +1592,34 @@ const VFX = {
     ringAt(paddle.x, BARRIER_Y, 0.2, 0.5, 12, FX.pw.A, 0.6);
     sound(220, 0.3, 'triangle', 660, 0.14);
   },
-  missileHit({ x, y }) {
+  missileHit({ x, y, fin }) {
     burst(x, y, 0.5, 22, FX.pw.H, 7, 0.45, 0.26, 4); ringAt(x, y, 0.45, 0.2, 1.6, FX.pw.H, 0.35);
+    plumeAt(x, y, fin ? 0.8 : 0.45, 0.4); if (fin) flashAt(x, y, 1, FX.flame, 0.6);
     noise(0.14, 0.16, 900); sound(140, 0.16, 'sawtooth', 60, 0.1);
   },
-  synergy() { chord(659); setTimeout(() => chord(988), 140); ringAt(paddle.x, paddle.y, 0.4, 0.4, 9, FX.pw.F, 0.8); burst(paddle.x, paddle.y, 0.5, 50, FX.pw.F, 9, 0.8, 0.3, 7); },
-  fever() { chord(784); setTimeout(() => chord(1047), 120); fireworks(3); },
+  synergy() { chord(659); setTimeout(() => chord(988), 140); ringAt(paddle.x, paddle.y, 0.4, 0.4, 9, FX.pw.F, 0.8); burst(paddle.x, paddle.y, 0.5, 50, FX.pw.F, 9, 0.8, 0.3, 7); twisterAt(paddle.x, paddle.y + 1, 1, 1.2, FX.pw.F); flashAt(paddle.x, paddle.y, 1.8, FX.pw.F, 1); kick(paddle.x, paddle.y, 0.5, 3); },
+  fever() { chord(784); setTimeout(() => chord(1047), 120); fireworks(3); for (let i = 0; i < 4; i++) plumeAt(rr(ARENA_HALF_W * 0.8), rr(ARENA_HALF_H * 0.5), 0.9, 1); kick(0, -ARENA_HALF_H, 0.4, 2.5); },
   finisher({ phase }) { sound(220, phase === 2 ? 0.7 : 0.3, 'sawtooth', phase === 2 ? 1760 : 660, 0.12); },
   coreBreach({ brick }) {
     const bonus = 1000 * multiplier(); score += bonus;
     callout(`CORE BREACH! +${bonus}`, FX.pw.F, 1);
     ringAt(brick.x, brick.y, 0.4, 0.5, 6, FX.explode, 0.8); ringAt(brick.x, brick.y, 0.7, 0.3, 4.4, FX.hot, 0.6);
     burst(brick.x, brick.y, 0.5, 120, FX.explode, 13, 0.9, 0.32, 7); fireworks(4);
-    shake = Math.max(shake, 0.7); hitStop = Math.max(hitStop, 0.08); noise(0.7, 0.3, 500);
+    flashAt(brick.x, brick.y, 3, FX.core, 1.5); plumeAt(brick.x, brick.y, 1.6, 1.2);
+    kick(brick.x, brick.y, 0.9, 3.5); hitStop = Math.max(hitStop, 0.075); noise(0.7, 0.3, 500);
   },
-  bossDown() { hitStop = 0.12; shake = 0.8; noise(0.9, 0.3, 400); chord(196, 'sawtooth'); fireworks(8); },
-  stageClear() { chord(523); setTimeout(() => chord(784), 160); fireworks(7); },
+  bossDown({ brick } = {}) {
+    hitStop = 0.12; noise(0.9, 0.3, 400); chord(196, 'sawtooth'); fireworks(8);
+    const x = brick?.x ?? 0, y = brick?.y ?? 4;
+    flashAt(x, y, 4, FX.core, 1.6); for (let i = 0; i < 3; i++) plumeAt(x + rr(1.5), y + rr(1), 1.4, 1.4);
+    shards(x, y, 60, FX.orb, 11); twisterAt(x, y, 1.6, 2.2, FX.pw.F); ringAt(x, y, 0.1, 0.5, 12, FX.flame, 1.1);
+    kick(x, y, 1, 3.5); shake = Math.max(shake, 0.8);
+  },
+  stageClear() {
+    chord(523); setTimeout(() => chord(784), 160); fireworks(7);
+    twisterAt(0, 0, 1.5, 2, FX.pw.F); ringAt(0, 0, 0.1, 0.5, 16, FX.pw.F, 1.2); ringAt(0, 0, 0.3, 0.5, 11, FX.core, 0.9);
+    lightAt(0, 0, FX.pw.F, 1.2); kick(0, -ARENA_HALF_H, 0.4, 2.5);
+  },
 };
 function vfx(name, data = {}) { VFX[name]?.(data); hooks.vfx(name, data); }
 
@@ -1480,7 +1711,7 @@ function applyPowerup(type) {
   }
   else if (type === 'V') {
     w.sinkT = Math.min(14, w.sinkT + SINK_TIME);
-    sound(160, 0.5, 'sine', 50, 0.2); shake = Math.max(shake, 0.2);
+    sound(160, 0.5, 'sine', 50, 0.2); shake = Math.max(shake, 0.2); vfx('sink');
     label = 'GRAVITY SINK!';
   }
   else if (type === 'F') {
@@ -1689,6 +1920,7 @@ function brickColor(br) {
 }
 function onWorldEvent(type, data) {
   hooks.vfx(type, data);
+  elementalEvent(type, data);
   if (type === 'paddle') {
     _apAim = rr(0.85); magnet(data.ball);
     sound(196 + Math.abs(data.offset) * 120, 0.09, 'triangle', 294, 0.2);
@@ -1895,7 +2127,7 @@ function putInst(m, x, y, z, s = 1) {
   _dummy.position.set(0, 0, 0); _dummy.scale.setScalar(1);
 }
 let floorMat, wingMeshes = [], turretMeshes = [], podMeshes = [], coreStrip, capsuleMats = {}, barrierMeshes = [];
-let portalMeshes = [], bumperMeshes = [], railMeshes = [], bossGroup, bossCore, bossRings = [], brickTex = {};
+let portalMeshes = [], bumperMeshes = [], railMeshes = [], bossGroup, bossCore, bossRings = [], bossTwin, brickTex = {};
 
 function build() {
   const W = ARENA_HALF_W, H = ARENA_HALF_H;
@@ -1914,6 +2146,15 @@ function build() {
     B: fx(PALETTE.magenta), Z: fx(mix(PALETTE.cyan, PALETTE.foreground, 0.5)), S: fx(mix(PALETTE.blue, PALETTE.foreground, 0.35)), A: fx(PALETTE.green), C: fx(mix(PALETTE.green, PALETTE.cyan, 0.5)), '+': fx(PALETTE.green),
     D: fx(mix(PALETTE.red, PALETTE.foreground, DARK ? 0 : 0.2)), G: fx(PALETTE.red), V: fx(mix(PALETTE.red, PALETTE.magenta, 0.4)), F: fx(gold) };
   FX.portalPair = [fx(PALETTE.cyan), fx(PALETTE.magenta)];   // both mouths of a pair share one colour
+  // elemental colours: dark burns white-hot through bloom; light deepens into saturated ink that never washes out
+  Object.assign(FX, {
+    core: DARK ? mix(PALETTE.yellow, PALETTE.foreground, 0.55) : mix(PALETTE.orange, PALETTE.foreground, 0.15),
+    flame: DARK ? mix(PALETTE.orange, PALETTE.yellow, 0.5) : mix(PALETTE.orange, PALETTE.red, 0.3),
+    ember: DARK ? mix(PALETTE.orange, PALETTE.red, 0.3) : mix(PALETTE.red, PALETTE.foreground, 0.3),
+    ice: DARK ? mix(PALETTE.cyan, PALETTE.foreground, 0.45) : mix(PALETTE.blue, PALETTE.foreground, 0.35),
+    scorch: DARK ? mix(PALETTE.orange, PALETTE.red, 0.5) : mix(PALETTE.red, PALETTE.foreground, 0.45),
+    plasma: fx(mix(PALETTE.magenta, PALETTE.orange, 0.45)), wind: DARK ? mix(PALETTE.cyan, PALETTE.foreground, 0.6) : mix(PALETTE.blue, PALETTE.foreground, 0.5),
+  });
 
   const outer = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshBasicMaterial({ color: PALETTE.background }));
   outer.rotation.x = -Math.PI / 2;
@@ -2071,6 +2312,21 @@ function build() {
   const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.45, 0.3, 8), ringMat);
   plinth.position.y = 0.15;
   bossGroup.add(plinth);
+  // the Sentinel (mid-boss): two glowing cores bridged by an armored chassis, unmistakably not the Monolith
+  bossTwin = new THREE.Group();
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.32, 0.7), ringMat);
+  chassis.position.y = 0.55; bossTwin.add(chassis);
+  for (const s of [-1, 1]) {
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), bossCore.material);
+    core.position.set(s * 1.25, 1, 0); core.userData.s = s; bossTwin.add(core); bossTwin.userData[s] = core;
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.08, 6, 6), ringMat);
+    collar.position.set(s * 1.25, 1, 0); collar.rotation.x = Math.PI / 2; bossTwin.add(collar);
+    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 0.9, 6), ringMat);
+    strut.position.set(s * 1.25, 0.45, 0); bossTwin.add(strut);
+  }
+  const spine = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 2.5, 6).rotateZ(Math.PI / 2), bossCore.material);
+  spine.position.y = 1; bossTwin.add(spine);
+  bossTwin.visible = false; bossGroup.add(bossTwin);
   bossGroup.visible = false;
   scene.add(bossGroup);
   const orbGeo = new THREE.SphereGeometry(0.24, 14, 10), orbMat = new THREE.MeshStandardMaterial({ color: PALETTE.red, emissive: PALETTE.red, emissiveIntensity: DARK ? 1.5 : 0.5 });
@@ -2128,8 +2384,11 @@ function build() {
       void main() { vC = pcolor; vA = palpha; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = psize * uScale / -mv.z; gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `varying vec3 vC; varying float vA;
       void main() { float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard;
-        float a = ${DARK ? 'pow(1.0 - d * 2.0, 1.6)' : 'smoothstep(0.5, 0.36, d)'};
-        gl_FragColor = vec4(vC${DARK ? ' * 1.6' : ''}, a * vA);
+        float r = 1.0 - d * 2.0, core = pow(r, 5.0);
+        ${DARK ? `float a = pow(r, 1.4) * 0.85 + core * 0.4;
+        vec3 col = vC * (1.25 + core * 2.6);` : `float a = smoothstep(0.5, 0.4, d);
+        vec3 col = mix(vC * 0.55, vC * 1.08, smoothstep(0.46, 0.22, d));`}
+        gl_FragColor = vec4(col, min(1.0, a * vA));
         #include <colorspace_fragment>
       }`,
   });
@@ -2176,6 +2435,7 @@ function build() {
     return l;
   };
   boltLines = mkLines(BOLTS * BOLT_SEGS);
+  buildElements();
   tetherLines = mkLines(TETHERS);
 
   if (DARK) {
@@ -2190,8 +2450,12 @@ function build() {
   }
 
   // HUD stack cards: one per lasting effect and one badge per live synergy; a symbol and a colour, never a letter to memorize
-  const PILLS = { E: ['↔', 'EXPAND'], C: ['∪', 'CATCH'], W: ['✹', 'METEOR'], S: ['❄', 'CHRONO'], A: ['▂', 'BARRIER'], V: ['▼', 'SINK'], D: ['×', 'SHRINK'], F: ['2×', 'FRENZY'] };
-  SYNERGY.forEach((name, i) => { PILLS['y' + i] = ['★', name]; });
+  const svg = (d, fill = false) => `<svg viewBox="0 0 14 14" width="14" height="14" fill="${fill ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+  const PILLS = { E: [svg('M1.5 7h11M4.5 4L1.5 7l3 3M9.5 4l3 3-3 3'), 'EXPAND'], C: [svg('M3 2.5v4.5a4 4 0 0 0 8 0V2.5'), 'CATCH'],
+    W: [svg('M7 1v12M1 7h12M2.8 2.8l8.4 8.4M11.2 2.8l-8.4 8.4'), 'METEOR'], S: [svg('M7 1v12M1.8 4l10.4 6M1.8 10l10.4-6M5.5 1.8L7 3.3l1.5-1.5M5.5 12.2L7 10.7l1.5 1.5'), 'CHRONO'],
+    A: [svg('M1.5 8.5h11v3h-11z', true), 'BARRIER'], V: [svg('M2 3.5h10L7 11z', true), 'SINK'], D: [svg('M3 3l8 8M11 3l-8 8'), 'SHRINK'],
+    F: [svg('M1.5 5a2.3 2.3 0 1 1 4.2 1.3L1.5 11h4.8M8.5 6.5l4 4.5M12.5 6.5l-4 4.5'), 'FRENZY'] };
+  SYNERGY.forEach((name, i) => { PILLS['y' + i] = [svg('M7 1.2l1.8 3.8 4.1.5-3 2.8.8 4.1L7 10.4l-3.7 2 .8-4.1-3-2.8 4.1-.5z', true), name]; });
   for (const [t, [glyph, name]] of Object.entries(PILLS)) {
     const el = document.createElement('span');
     el.className = t[0] === 'y' ? 'pill syn' : 'pill';
@@ -2573,13 +2837,14 @@ function drawEffects(dt) {
   for (let i = 0; i < BOLTS; i++) {
     if (bolt.life[i] <= 0) continue;
     bolt.life[i] -= dt;
-    const f = Math.max(0, bolt.life[i] / 0.22);
-    _c.copy(bolt.col[i]).lerp(DARK ? _black : _bg, 1 - f);
-    let px = bolt.x0[i], py = bolt.y0[i];
+    const f = Math.max(0, bolt.life[i] / bolt.max[i]), flick = Math.random() < 0.2 ? 0.35 : 1;
+    _c.copy(bolt.col[i]).lerp(DARK ? _black : _bg, 1 - f * flick);
+    let px = bolt.x0[i], py = bolt.y0[i], ph = 0.55;
     for (let s = 1; s <= BOLT_SEGS; s++) {
-      const t = s / BOLT_SEGS, jit = s === BOLT_SEGS ? 0 : 0.35;
+      const t = s / BOLT_SEGS, jit = s === BOLT_SEGS ? 0 : 0.4;
       const nx = bolt.x0[i] + (bolt.x1[i] - bolt.x0[i]) * t + rr(jit), ny = bolt.y0[i] + (bolt.y1[i] - bolt.y0[i]) * t + rr(jit);
-      bp.setXYZ(seg * 2, px, 0.55, -py); bp.setXYZ(seg * 2 + 1, nx, 0.55, -ny);
+      const nh = s === BOLT_SEGS ? 0.55 : 0.55 + Math.sin(t * Math.PI) * bolt.h[i] + rr(0.25);
+      bp.setXYZ(seg * 2, px, ph, -py); bp.setXYZ(seg * 2 + 1, nx, nh, -ny); ph = nh;
       bc.setXYZ(seg * 2, _c.r, _c.g, _c.b); bc.setXYZ(seg * 2 + 1, _c.r, _c.g, _c.b);
       seg++; px = nx; py = ny;
     }
@@ -2600,6 +2865,7 @@ function drawEffects(dt) {
   tetherLines.geometry.setDrawRange(0, tn * 2);
   if (tn) tp.needsUpdate = tc.needsUpdate = true;
 
+  drawElements(dt, performance.now() / 1000);
   // ambient dust drifts slowly
   const dp = dustGeo.attributes.position;
   for (let i = 0; i < DUST; i++) {
@@ -2699,6 +2965,14 @@ function draw(dt) {
       if (Math.random() < 0.6 + speed * 0.02) emitP(paddle.x + m.userData.side * (paddle.hw - 0.2) + rr(0.05), 0.2, -paddle.y + 0.55, rr(0.4) - paddle.vel * 0.04, rr(0.3), 2 + Math.random() * 2, FX.thrust, 0.18, 0.28, 0, 3);
     }
     if (speed > 25 && Math.random() < 0.6) emitP(paddle.x - Math.sign(paddle.vel) * paddle.hw, 0.3, -paddle.y, -paddle.vel * 0.15 + rr(1), Math.random() * 3, rr(1), FX.paddle, 0.16, 0.35, -6);
+    if (speed > 18) {                                  // kinetic slipstream: wind wisps peel off both wings, afterburners flare
+      const n = Math.min(6, Math.floor(speed / 12)), dir = -Math.sign(paddle.vel);
+      for (let k = 0; k < n; k++) {
+        const side = k % 2 ? 1 : -1, wx = paddle.x + side * paddle.hw, ph = gameTime * 18 + k;
+        emitP(wx + rr(0.1), 0.35 + Math.sin(ph) * 0.15, -paddle.y + Math.cos(ph) * 0.2, dir * speed * 0.12 + rr(0.5), rr(0.4), 0.8 + rr(0.6), k % 3 ? FX.wind : FX.core, 0.14, 0.3, 0, 3);
+      }
+      for (const m of podMeshes) emitP(paddle.x + m.userData.side * (paddle.hw - 0.2), 0.2, -paddle.y + 0.6, dir * speed * 0.06, rr(0.3), 4 + Math.random() * 3, Math.random() < 0.4 ? FX.core : FX.flame, 0.3 + speed * 0.004, 0.22, 0, 3);
+    }
   }
 
   // Catch Grip: an energy clamp along the paddle top while Button 2 is held with Catch active
@@ -2715,12 +2989,18 @@ function draw(dt) {
     putInst(ballInst, b.x, BALL_RADIUS * (meteor ? 1.5 : 1), -b.y, meteor ? 1.7 : 1);   // a Meteor Sawblade is a giant ball
     if (meteor || hot) putInst(haloInst, b.x, BALL_RADIUS, -b.y, (meteor ? 1.6 : 1) + 0.12 * Math.sin(t * 18 + i));
     if (playing && !b.docked) {
-      const count = 2 + Math.min(3, Math.floor(combo / 6)) + (meteor ? 3 : 0) + (fever ? 2 : 0);
+      const tier = comboTier(combo), plasma = tier >= 3 && !fever;
+      const count = 2 + Math.min(3, Math.floor(combo / 6)) + (meteor ? 3 : 0) + (fever ? 3 : 0) + (plasma ? 1 : 0);
       for (let k = 0; k < count; k++) {
-        const col = meteor ? (k % 2 ? FX.pierce : FX.hot) : fever ? (k % 3 ? FX.pw.F : FX.rainbow[(frameNo + k) % FX.rainbow.length]) : hot ? FX.pw.B : world.slowT > 0 ? FX.pw.S : world.sinkT > 0 ? FX.lost : FX.trail;
+        const col = meteor ? (k % 3 === 0 ? FX.core : k % 2 ? FX.pierce : FX.flame) : fever ? (k % 3 ? FX.rainbow[(frameNo + k) % FX.rainbow.length] : k % 2 ? FX.core : FX.flame) : hot ? FX.pw.B : world.slowT > 0 ? (k % 2 ? FX.ice : FX.pw.S) : world.sinkT > 0 ? FX.lost : plasma ? (k % 2 ? FX.plasma : FX.hot) : FX.trail;
         emitP(b.x + rr(meteor ? 0.3 : 0.08), BALL_RADIUS + rr(0.08), -b.y + rr(meteor ? 0.3 : 0.08), -b.vx * 0.05 + rr(fever || meteor ? 1.2 : 0.3), rr(0.3) + (meteor ? 1 : 0), b.vy * 0.05 + rr(fever || meteor ? 1.2 : 0.3), col, (meteor ? 0.5 : 0.34) + Math.min(combo, 30) * 0.005, meteor ? 0.5 : 0.32, 0, 2);
       }
       if (meteor && frameNo % 5 === 0) ringAt(b.x, b.y, 0.4, 0.95, 0.35, FX.pierce, 0.25);
+      if (meteor) for (let k = 0; k < 3; k++) {       // a blazing rotating corona shedding rising flame
+        const a = t * 14 + k * 2.09, r = 0.45;
+        emitP(b.x + Math.cos(a) * r, BALL_RADIUS * 1.5 + 0.1, -b.y + Math.sin(a) * r, -Math.sin(a) * 3, 1.5 + Math.random() * 2, Math.cos(a) * 3, k ? FX.flame : FX.core, 0.38, 0.35, 4, 2.5);
+      }
+      if (fever && Math.random() < 0.5) emitP(b.x, BALL_RADIUS, -b.y, rr(1.5), 2 + Math.random() * 2, rr(1.5), FX.ember, 0.14, 0.8, 2, 1);
       if (hot && frameNo % 5 === 0) ringAt(b.x, b.y, 0.35, 0.8, 0.2, FX.pw.B, 0.3);
       if (world.slowT > 0 && frameNo % 6 === 0) ringAt(b.x, b.y, 0.3, 0.9, 0.3, FX.pw.S, 0.35);
     }
@@ -2745,6 +3025,9 @@ function draw(dt) {
     bossCore.scale.setScalar(1 + br.flash * 0.15 + (charging ? 0.1 * Math.sin(t * 30) : 0));
     bossCore.material.emissiveIntensity = (DARK ? 1 : 0.35) + br.flash * 1.5 + (charging ? 1 : 0);
     bossRings[0].rotation.x = t * 0.7; bossRings[1].rotation.y = t * 0.9; bossRings[1].rotation.x = 1.2;
+    const twin = STAGES[stageIndex].name.includes('SENTINEL');
+    bossTwin.visible = twin; bossCore.visible = !twin; for (const r of bossRings) r.visible = !twin;
+    if (twin) for (const s of [-1, 1]) { const c = bossTwin.userData[s]; c.rotation.y = s * t * 1.6; c.rotation.x = t * 0.5; c.scale.setScalar(bossCore.scale.x); c.position.y = 1 + 0.08 * Math.sin(t * 3 + s); }
     if (charging && playing) for (let k = 0; k < 3; k++) { const a = Math.random() * 6.28; emitP(br.x + Math.cos(a) * 2, 0.9, -br.y + Math.sin(a) * 2, -Math.cos(a) * 4, 0, -Math.sin(a) * 4, FX.orb, 0.22, 0.45, 0, 0.5); }
   }
   bossGroup.visible = !!world.boss && world.boss.alive !== false;
@@ -2813,6 +3096,7 @@ function draw(dt) {
   drawPills();
   drawActions(dt);
   drawPopups(dt);
+  drawCamera(dt);
 }
 
 // Live button key: each row lights only while its button does something right now.
@@ -2883,6 +3167,12 @@ function popup(x, y, text, color = FX.paddle, big = false) {
   if (!p) return;
   _pv.set(x, 0.6, -y).project(camera);
   p.x = (_pv.x * 0.5 + 0.5) * innerWidth; p.y = (0.5 - _pv.y * 0.5) * innerHeight;
+  const lineH = (big ? 40 : 24) * (innerWidth < 600 ? 0.8 : 1);
+  for (let tries = 0; tries < 8; tries++) {             // stagger: never stack on a popup still on screen
+    const hit = _pops.find(o => o !== p && !o.el.hidden && o.t < o.life * 0.85 && Math.abs(o.x - p.x) < (big || o.el.classList.contains('big') ? 260 : 90) && Math.abs(o.y - 70 * o.t / o.life - p.y) < lineH);
+    if (!hit) break;
+    p.y = hit.y - 70 * hit.t / hit.life - lineH;
+  }
   p.t = 0; p.life = big ? 1.3 : 0.9;
   if (p.text !== text) { p.text = text; p.el.textContent = text; }
   const c = css(color);
@@ -3000,6 +3290,7 @@ window.__ARCHANOID__ = Object.freeze({
       W: w.pierceT > 0 ? { seconds: w.pierceT } : null, C: w.catchT > 0 ? { seconds: w.catchT } : null, S: w.slowT > 0 ? { seconds: w.slowT, timeScale: w.timeScale } : null,
       V: w.sinkT > 0 ? { seconds: w.sinkT } : null, D: shrinkT > 0 ? { seconds: shrinkT } : null, F: frenzyT > 0 ? { seconds: frenzyT, multiplier: 2 } : null };
   },
+  get vfxStats() { vfxStats.lightning = bolt.life.reduce((n, l) => n + (l > 0), 0); vfxStats.drawCalls = renderer.info.render.calls; vfxStats.particles = pActive; return JSON.parse(JSON.stringify(vfxStats)); },
   get activeParticles() { return { points: pActive, shards: shardActive, dust: DUST, total: pActive + shardActive + DUST, capacity: PMAX + SHARDS + DUST }; },
   get capsules() { return capsules.filter(c => c.alive).map(({ x, y, type }) => ({ x, y, type })); },
   get catchGrip() { return world.catchT > 0; },
