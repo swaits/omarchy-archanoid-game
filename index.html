@@ -6,7 +6,7 @@
 <title>Archanoid</title>
 <meta name="description" content="Modern 3D Arkanoid with precision mouse & trackpad controls">
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--foreground); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
+  html, body { color-scheme: dark; margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--foreground); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
   canvas { display: block; }
   .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none; background: color-mix(in srgb, var(--background) 45%, transparent); }
   .screen.show { display: grid; }
@@ -127,13 +127,10 @@
   .pop.big { font-size: 30px; letter-spacing: 3px; }
   .pop[hidden] { display: none; }
   body.narrow .pop.big { font-size: 16px; letter-spacing: 1px; }
-  [data-mode="dark"] .wing span { text-shadow: 0 0 6px color-mix(in srgb, var(--accent) 55%, transparent); }
-  [data-mode="dark"] .wing .lbl { text-shadow: 0 0 8px currentColor; }
-  [data-mode="dark"] svg.px { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 80%, transparent)) drop-shadow(0 3px 0 color-mix(in srgb, var(--accent) 35%, var(--background))); }
-  [data-mode="dark"] .pop { text-shadow: 0 0 10px var(--pc), 0 2px 0 var(--background); }
-  [data-mode="light"] .wing span { text-shadow: 1px 1px 0 color-mix(in srgb, var(--accent) 30%, var(--background)); }
-  [data-mode="light"] svg.px { filter: drop-shadow(3px 3px 0 color-mix(in srgb, var(--foreground) 80%, var(--background))); }
-  [data-mode="light"] .pop { text-shadow: 2px 2px 0 var(--foreground), -1px -1px 0 var(--background); }
+  .wing span { text-shadow: 0 0 6px color-mix(in srgb, var(--accent) 55%, transparent); }
+  .wing .lbl { text-shadow: 0 0 8px currentColor; }
+  svg.px { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 80%, transparent)) drop-shadow(0 3px 0 color-mix(in srgb, var(--accent) 35%, var(--background))); }
+  .pop { text-shadow: 0 0 10px var(--pc), 0 2px 0 var(--background); }
 </style>
 <!-- three.js 0.180 and its bloom passes, as one global THREE. Game Vibes keeps
      three.min.js beside the games, since a page opened from a file can load a
@@ -210,12 +207,11 @@
 
 // =============================================================================
 // SETTINGS — change these.
-// NAME namespaces saved data. PALETTE is the desktop's theme, which Game Vibes hands the game
-// as it opens; the colours written here only stand in without one, so leave them and take
-// every colour in the game from PALETTE.
+// NAME namespaces saved data. PALETTE is the game's one dark arcade look, never the desktop's theme:
+// take every colour in the game from PALETTE.
 // =============================================================================
 const NAME = 'archanoid';
-const PALETTE = themed({
+const PALETTE = Object.freeze({
   mode: 'dark',
   background: '#1a1b26', foreground: '#a9b1d6', accent: '#7aa2f7', muted: '#414868',
   red: '#f7768e', green: '#9ece6a', yellow: '#e0af68', blue: '#7aa2f7', magenta: '#ad8ee6', cyan: '#449dab', orange: '#eb927b',
@@ -231,25 +227,12 @@ const KEY_REPEAT = false;                 // true: a held move key repeats, for 
 // score, best, state, shake, $. Names starting with _ are the frame's alone.
 // =============================================================================
 
-// omarchy-games-vibes-launch opens the game as index.html#palette=<the current theme as JSON>, and
-// `omarchy agent look page --theme` does the same for another theme. #seed=1 replays the same round.
+// #seed=1 replays the same round. A #palette= theme is ignored: there is one dark arcade design.
 function launchParam(name) {
   return new URLSearchParams(location.hash.slice(1)).get(name);
 }
 
-function themed(fallback) {
-  let current = {};
-  try { current = JSON.parse(launchParam('palette') ?? '{}'); } catch {}
-  const palette = { ...fallback };
-  for (const key of Object.keys(fallback)) {
-    const value = current[key];
-    if (key === 'mode' ? value === 'light' || value === 'dark' : /^#[0-9a-f]{6}$/i.test(value ?? '')) palette[key] = value;
-  }
-  return palette;
-}
-
 for (const [key, value] of Object.entries(PALETTE)) document.documentElement.style.setProperty(`--${key}`, value);
-document.documentElement.dataset.mode = PALETTE.mode;
 
 // Saved data. Storage can fail or hold junk; the game must still run.
 const saved = {
@@ -271,7 +254,7 @@ function random() {
 // Without WebGL nothing can draw, so say so in the window rather than show a title screen that never starts.
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ antialias: PALETTE.mode !== 'dark', powerPreference: 'high-performance' });   // dark renders through the bloom composer's targets, where canvas MSAA never applies
+  renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });   // it renders through the bloom composer's targets, where canvas MSAA never applies
 } catch (error) {
   for (const screen of document.querySelectorAll('.screen, #hud')) screen.remove();
   document.body.insertAdjacentHTML('beforeend', '<div class="screen show"><div><h1>NO 3D</h1><p>This game needs WebGL, and the browser could not start it on this computer.</p><p class="dim"></p></div></div>');
@@ -292,10 +275,9 @@ scene.fog = new THREE.Fog(PALETTE.background, 30, 70);
 
 const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 200);
 
-// Lit this way, a MeshStandardMaterial shows close to its PALETTE colour in dark and light themes alike.
-const _light = PALETTE.mode === 'light';
-scene.add(new THREE.HemisphereLight('#ffffff', PALETTE.background, _light ? 0.7 : 0.9));
-const sun = new THREE.DirectionalLight('#ffffff', _light ? 1.2 : 1.5);
+// Lit this way, a MeshStandardMaterial shows close to its PALETTE colour.
+scene.add(new THREE.HemisphereLight('#ffffff', PALETTE.background, 0.9));
+const sun = new THREE.DirectionalLight('#ffffff', 1.5);
 sun.position.set(6, 15, 8);
 scene.add(sun);
 
@@ -1078,6 +1060,10 @@ let stageIndex = 0, lives = START_LIVES, combo = 0, dockTimer = 0, keyVel = 0;
 let rawMouse = saved.get('pointerLock', true), inputMode = 'mouse', _rawExiting = false;
 let frameNo = 0, lastPointerLagFrames = 0, _lagPending = false, _lagFrame = 0, _stepSubsteps = 0, substepsPerFrame = 0;
 const _xHistory = [];                                  // {t, x}: recent paddle positions, for its velocity
+// 1-Euro filter on pointer input: the cutoff rises with speed, so slow aim is steadied and flicks are not held back
+const ONE_EURO_MIN_CUTOFF = 35, ONE_EURO_BETA = 4.0, ONE_EURO_D_CUTOFF = 1.0, ONE_EURO_SNAP_EPS = 0.001, ONE_EURO_BYPASS_ALPHA = 0.96;
+let paddleTargetX = 0, oeX = 0, oeDx = 0, oePrevTarget = 0, oeReady = false, oeLastT = 0;
+let oeLastCutoff = ONE_EURO_MIN_CUTOFF, oeLastLatencyMs = 1000 / (2 * Math.PI * ONE_EURO_MIN_CUTOFF);
 let expandTier = 0, sinceDrop = 0, stageDrops = 0, shrinkT = 0, frenzyT = 0, hitStop = 0, mouseHeld = false, bannerT = 0, recoil = 0, gameTime = 0;
 let composer = null, dropCd = 0;
 // the three button slots: all empty on a fresh run, filled only by what the player catches
@@ -1094,6 +1080,40 @@ function setPaddleX(x, mode, t = performance.now()) {
   if (_xHistory.length > 64) _xHistory.shift();
   if (mode) inputMode = mode;
 }
+
+function oneEuroAlpha(dt, fc) { const r = 2 * Math.PI * fc * dt; return r / (r + 1); }
+function stepPaddleFilter(targetX, dt) {
+  const max = paddleMaxX(world);
+  targetX = clamp(targetX, -max, max);
+  if (!oeReady || dt <= 0) {
+    oeX = oePrevTarget = targetX; oeDx = 0; oeReady = true;
+    oeLastCutoff = ONE_EURO_MIN_CUTOFF; oeLastLatencyMs = 1000 / (2 * Math.PI * ONE_EURO_MIN_CUTOFF);
+    return oeX;
+  }
+  const dClamped = Math.min(Math.max(dt, 1 / 1000), 1 / 20);
+  const rawDx = (targetX - oePrevTarget) / dClamped;
+  oePrevTarget = targetX;
+  oeDx += oneEuroAlpha(dClamped, ONE_EURO_D_CUTOFF) * (rawDx - oeDx);
+  // the instant term opens the filter on a flick's first sample, before oeDx has ramped up
+  const speed = Math.max(Math.abs(oeDx), Math.abs(rawDx) * 0.65);
+  const fc = ONE_EURO_MIN_CUTOFF + ONE_EURO_BETA * speed;
+  const a = oneEuroAlpha(dClamped, fc);
+  oeLastCutoff = fc; oeLastLatencyMs = 1000 / (2 * Math.PI * fc);
+  if (a >= ONE_EURO_BYPASS_ALPHA || Math.abs(targetX - oeX) < ONE_EURO_SNAP_EPS) oeX = targetX;
+  else oeX += a * (targetX - oeX);
+  oeX = clamp(oeX, -max, max);
+  return oeX;
+}
+// pointer, swipe and touch input: move the target, then filter at once so the event lands this frame
+function aimPaddle(x, mode, t = performance.now()) {
+  if (!Number.isFinite(x)) return;
+  paddleTargetX = clamp(x, -paddleMaxX(world), paddleMaxX(world));
+  const dt = Math.max((t - oeLastT) / 1000, 1 / 1000);    // two samples sharing a timestamp are still smoothed
+  oeLastT = t;
+  setPaddleX(stepPaddleFilter(paddleTargetX, dt), mode, t);
+}
+// keys, autopilot and stage changes place the paddle themselves: the filter adopts that spot
+function holdPaddle() { paddleTargetX = oeX = oePrevTarget = paddle.x; oeDx = 0; oeReady = false; }
 
 // Paddle speed over the last ~35ms of real input; settles to 0 within that once input stops.
 function measurePaddleVel(now = performance.now()) {
@@ -1119,18 +1139,18 @@ const locked = () => document.pointerLockElement === canvas;
 
 addEventListener('pointermove', event => {
   if (state !== 'playing') return;
-  if (locked()) { setPaddleX(paddle.x + event.movementX * travelPerPixel(), 'raw', event.timeStamp); markLag(); return; }
-  for (const e of event.getCoalescedEvents?.() ?? []) setPaddleX(pointerToX(e.clientX), null, e.timeStamp);
-  setPaddleX(pointerToX(event.clientX), event.pointerType === 'touch' ? 'touch' : 'mouse', event.timeStamp);
+  if (locked()) { aimPaddle(paddleTargetX + event.movementX * travelPerPixel(), 'raw', event.timeStamp); markLag(); return; }
+  const mode = event.pointerType === 'touch' ? 'touch' : 'mouse', samples = event.getCoalescedEvents?.();
+  for (const e of samples?.length ? samples : [event]) aimPaddle(pointerToX(e.clientX), mode, e.timeStamp);   // the last coalesced sample is the event itself
   markLag();
 });
 
 // Two-finger sideways swipe. Natural scrolling (fingers right -> deltaX < 0) moves the paddle with the fingers.
 addEventListener('wheel', event => {
-  if (state !== 'playing' || event.deltaX === 0) return;    // every fraction counts: paddle.x keeps it
+  if (state !== 'playing' || event.deltaX === 0) return;    // every fraction counts: paddleTargetX keeps it
   event.preventDefault();
   const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerWidth : 1;
-  setPaddleX(paddle.x - event.deltaX * unit * travelPerPixel() * 1.35, 'trackpad');   // trackpads get +35% reach; the mouse stays 1:1
+  aimPaddle(paddleTargetX - event.deltaX * unit * travelPerPixel() * 1.35, 'trackpad', event.timeStamp);   // trackpads get +35% reach; the mouse stays 1:1
   markLag();
 }, { passive: false });
 
@@ -1143,7 +1163,7 @@ canvas.addEventListener('touchstart', event => {
   if (touchId !== null && trackedTouch(event.touches)) return;
   const t = event.changedTouches[0];
   touchId = t.identifier; touchLastX = t.clientX; touchTravel = 0;
-  setPaddleX(pointerToX(t.clientX), 'touch');
+  aimPaddle(pointerToX(t.clientX), 'touch', event.timeStamp);
   markLag();
 }, { passive: false });
 canvas.addEventListener('touchmove', event => {
@@ -1152,7 +1172,7 @@ canvas.addEventListener('touchmove', event => {
   const t = trackedTouch(event.changedTouches);
   if (!t) return;
   touchTravel += Math.abs(t.clientX - touchLastX); touchLastX = t.clientX;
-  setPaddleX(pointerToX(t.clientX), 'touch');
+  aimPaddle(pointerToX(t.clientX), 'touch', event.timeStamp);
   markLag();
 }, { passive: false });
 for (const type of ['touchend', 'touchcancel']) canvas.addEventListener(type, event => {
@@ -1232,7 +1252,6 @@ function note(step, seconds = 0.08, type = 'square', volume = 0.07) {
 function chord(base, type = 'triangle') { [0, 4, 7].forEach((s, i) => sound(base * 2 ** (s / 12), 0.25 + i * 0.08, type, base * 2 ** ((s + 12) / 12), 0.09)); }
 
 // ---- particles, shards, rings, lightning: everything pooled, nothing allocated per frame ----
-const DARK = PALETTE.mode === 'dark';
 const PMAX = 4200;
 const pPos = new Float32Array(PMAX * 3), pCol = new Float32Array(PMAX * 3), pSize = new Float32Array(PMAX), pAlpha = new Float32Array(PMAX);
 const pVel = new Float32Array(PMAX * 3), pLife = new Float32Array(PMAX), pMax = new Float32Array(PMAX), pS0 = new Float32Array(PMAX), pGrav = new Float32Array(PMAX), pDrag = new Float32Array(PMAX);
@@ -1243,7 +1262,7 @@ const shard = { pos: new Float32Array(SHARDS * 3), vel: new Float32Array(SHARDS 
 const ring = { x: new Float32Array(RINGS), y: new Float32Array(RINGS), z: new Float32Array(RINGS), r0: new Float32Array(RINGS), r1: new Float32Array(RINGS), life: new Float32Array(RINGS), max: new Float32Array(RINGS), col: Array.from({ length: RINGS }, () => new THREE.Color()) };
 const bolt = { col: Array.from({ length: BOLTS }, () => new THREE.Color()), x0: new Float32Array(BOLTS), y0: new Float32Array(BOLTS), x1: new Float32Array(BOLTS), y1: new Float32Array(BOLTS), life: new Float32Array(BOLTS), max: new Float32Array(BOLTS), h: new Float32Array(BOLTS) };
 let shardCursor = 0, ringCursor = 0, boltCursor = 0, shardActive = 0, ringActive = 0, _shardsNew = false, _ringsNew = false;
-const _dummy = new THREE.Object3D(), _c = new THREE.Color(), _c2 = new THREE.Color(), _bg = new THREE.Color(PALETTE.background), _black = new THREE.Color(0, 0, 0);
+const _dummy = new THREE.Object3D(), _c = new THREE.Color(), _c2 = new THREE.Color(), _black = new THREE.Color(0, 0, 0);
 const FX = {};                                          // named effect colours, all from PALETTE
 
 // live particles are kept packed in [0, pActive): only that slice is simulated, uploaded and drawn
@@ -1380,10 +1399,10 @@ function lightning(x0, y0, x1, y1, color, forks = 3) {
 }
 
 function buildElements() {
-  const blend = DARK ? THREE.AdditiveBlending : THREE.NormalBlending;
-  frostMesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.16, 0).scale(0.6, 1.8, 0.6), new THREE.MeshStandardMaterial({ color: FX.pw.S, emissive: FX.pw.S, emissiveIntensity: DARK ? 1.1 : 0.15, flatShading: true, metalness: 0.6, roughness: 0.15, transparent: true, opacity: 0.92 }), FROST);
-  twistMesh = new THREE.InstancedMesh(new THREE.TorusGeometry(1, DARK ? 0.035 : 0.05, 5, 28, Math.PI * 1.35).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: DARK ? 0.85 : 0.75, blending: blend, side: THREE.DoubleSide }), TWISTERS * TW_RINGS);
-  flashMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: DARK ? 0.9 : 0.55, blending: blend }), FLASHES);
+  const blend = THREE.AdditiveBlending;
+  frostMesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.16, 0).scale(0.6, 1.8, 0.6), new THREE.MeshStandardMaterial({ color: FX.pw.S, emissive: FX.pw.S, emissiveIntensity: 1.1, flatShading: true, metalness: 0.6, roughness: 0.15, transparent: true, opacity: 0.92 }), FROST);
+  twistMesh = new THREE.InstancedMesh(new THREE.TorusGeometry(1, 0.035, 5, 28, Math.PI * 1.35).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0.85, blending: blend, side: THREE.DoubleSide }), TWISTERS * TW_RINGS);
+  flashMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0.9, blending: blend }), FLASHES);
   _dummy.position.set(0, 0, 0); _dummy.rotation.set(0, 0, 0); _dummy.scale.setScalar(0); _dummy.updateMatrix();
   for (const m of [frostMesh, twistMesh, flashMesh]) {
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.count = 0;
@@ -1447,7 +1466,7 @@ function drawElements(dt, t) {
       _dummy.rotation.set(Math.sin(t * 2 + r) * 0.12, t * (r % 2 ? -7 : 9) + r, 0);
       _dummy.scale.set(rad, 1, rad); _dummy.updateMatrix();
       twistMesh.setMatrixAt(ti, _dummy.matrix);
-      twistMesh.setColorAt(ti, _c.copy(twist.col[i]).lerp(r % 3 === 0 ? FX.core : twist.col[i], 0.5).multiplyScalar(DARK ? 0.5 + 0.5 * h : 1));
+      twistMesh.setColorAt(ti, _c.copy(twist.col[i]).lerp(r % 3 === 0 ? FX.core : twist.col[i], 0.5).multiplyScalar(0.5 + 0.5 * h));
       ti++;
     }
     if (playing || i === 0) for (let q = 0; q < 2; q++) {
@@ -1468,7 +1487,7 @@ function drawElements(dt, t) {
     _dummy.position.set(flash.x[i], 0.6, -flash.y[i]); _dummy.rotation.set(0, 0, 0);
     _dummy.scale.setScalar(flash.r[i] * (1.15 - f * 0.85)); _dummy.updateMatrix();
     flashMesh.setMatrixAt(fl, _dummy.matrix);
-    flashMesh.setColorAt(fl, _c.copy(FX.core).lerp(flash.col[i], 1 - f).lerp(DARK ? _black : _bg, (1 - f) * 0.7));
+    flashMesh.setColorAt(fl, _c.copy(FX.core).lerp(flash.col[i], 1 - f).lerp(_black, (1 - f) * 0.7));
     fl++;
   }
   flashMesh.count = fl;
@@ -1483,7 +1502,7 @@ function drawElements(dt, t) {
     lit++;
     const f = decalLife[i] / DECAL_TIME, w = decalSize[i] * (1.15 - 0.45 * f * f);
     m.scale.set(w, 1, w);
-    m.material.opacity = decalPow[i] * (DARK ? 1 : 0.6) * f * (0.85 + 0.15 * Math.cos(f * 18));
+    m.material.opacity = decalPow[i] * f * (0.85 + 0.15 * Math.cos(f * 18));
   }
   Object.assign(vfxStats, { fire: fires, ice: frostMesh.count, tornado: tw, flash: fl, lights: lit });
 }
@@ -2159,27 +2178,26 @@ function build() {
   const W = ARENA_HALF_W, H = ARENA_HALF_H;
   const rowColors = [PALETTE.red, PALETTE.orange, PALETTE.yellow, PALETTE.green, PALETTE.cyan, PALETTE.blue, PALETTE.magenta, PALETTE.accent];
   FX.rainbow = rowColors.map(c => new THREE.Color(c));
-  // in the light theme effects are deepened toward the foreground so they read as crisp ink on a pale floor
-  const fx = c => DARK ? new THREE.Color(c) : mix(c, PALETTE.foreground, 0.25);
+  const fx = c => new THREE.Color(c);
   Object.assign(FX, {
     paddle: fx(PALETTE.accent), wall: fx(PALETTE.cyan), gold: fx(PALETTE.yellow), explode: fx(PALETTE.orange), hot: fx(PALETTE.yellow),
     pierce: fx(PALETTE.orange), zap: fx(PALETTE.yellow), bumper: fx(PALETTE.magenta), portal: fx(PALETTE.cyan), shield: fx(PALETTE.blue),
     regen: fx(PALETTE.green), laser: fx(PALETTE.red), orb: fx(PALETTE.red), lost: fx(PALETTE.red), trail: fx(PALETTE.cyan), chrono: fx(PALETTE.magenta),
-    thrust: fx(PALETTE.orange), strike: fx(PALETTE.yellow), magnet: fx(PALETTE.green), dust: DARK ? mix(PALETTE.muted, PALETTE.foreground, 0.4) : mix(PALETTE.muted, PALETTE.background, 0.1),
+    thrust: fx(PALETTE.orange), strike: fx(PALETTE.yellow), magnet: fx(PALETTE.green), dust: mix(PALETTE.muted, PALETTE.foreground, 0.4),
   });
   const gold = mix(PALETTE.yellow, PALETTE.orange, 0.35);
   FX.pw = { E: fx(PALETTE.cyan), L: fx(PALETTE.red), H: fx(PALETTE.orange), K: fx(PALETTE.yellow), M: fx(mix(PALETTE.cyan, PALETTE.foreground, 0.4)), N: fx(PALETTE.orange), W: fx(mix(PALETTE.orange, PALETTE.red, 0.4)),
     B: fx(PALETTE.magenta), Z: fx(mix(PALETTE.cyan, PALETTE.foreground, 0.5)), S: fx(mix(PALETTE.blue, PALETTE.foreground, 0.35)), A: fx(PALETTE.green), C: fx(mix(PALETTE.green, PALETTE.cyan, 0.5)), '+': fx(PALETTE.green),
-    D: fx(mix(PALETTE.red, PALETTE.foreground, DARK ? 0 : 0.2)), G: fx(PALETTE.red), V: fx(mix(PALETTE.red, PALETTE.magenta, 0.4)), F: fx(gold) };
+    D: fx(PALETTE.red), G: fx(PALETTE.red), V: fx(mix(PALETTE.red, PALETTE.magenta, 0.4)), F: fx(gold) };
   FX.portalPair = [fx(PALETTE.cyan), fx(PALETTE.magenta)];   // both mouths of a pair share one colour
-  // elemental colours: dark burns white-hot through bloom; light deepens into saturated ink that never washes out
+  // elemental colours burn white-hot through bloom
   Object.assign(FX, {
-    core: DARK ? mix(PALETTE.yellow, PALETTE.foreground, 0.55) : mix(PALETTE.orange, PALETTE.foreground, 0.15),
-    flame: DARK ? mix(PALETTE.orange, PALETTE.yellow, 0.5) : mix(PALETTE.orange, PALETTE.red, 0.3),
-    ember: DARK ? mix(PALETTE.orange, PALETTE.red, 0.3) : mix(PALETTE.red, PALETTE.foreground, 0.3),
-    ice: DARK ? mix(PALETTE.cyan, PALETTE.foreground, 0.45) : mix(PALETTE.blue, PALETTE.foreground, 0.35),
-    scorch: DARK ? mix(PALETTE.orange, PALETTE.red, 0.5) : mix(PALETTE.red, PALETTE.foreground, 0.45),
-    plasma: fx(mix(PALETTE.magenta, PALETTE.orange, 0.45)), wind: DARK ? mix(PALETTE.cyan, PALETTE.foreground, 0.6) : mix(PALETTE.blue, PALETTE.foreground, 0.5),
+    core: mix(PALETTE.yellow, PALETTE.foreground, 0.55),
+    flame: mix(PALETTE.orange, PALETTE.yellow, 0.5),
+    ember: mix(PALETTE.orange, PALETTE.red, 0.3),
+    ice: mix(PALETTE.cyan, PALETTE.foreground, 0.45),
+    scorch: mix(PALETTE.orange, PALETTE.red, 0.5),
+    plasma: fx(mix(PALETTE.magenta, PALETTE.orange, 0.45)), wind: mix(PALETTE.cyan, PALETTE.foreground, 0.6),
   });
 
   const outer = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshBasicMaterial({ color: PALETTE.background }));
@@ -2188,11 +2206,11 @@ function build() {
   scene.add(outer);
   // procedural grid floor with an Arch chevron inlay
   const floorTex = canvasTex(512, 704, (g, w, h) => {
-    g.fillStyle = css(mix(PALETTE.background, PALETTE.muted, DARK ? 0.25 : 0.18)); g.fillRect(0, 0, w, h);
-    g.strokeStyle = css(mix(PALETTE.background, PALETTE.muted, DARK ? 0.55 : 0.5)); g.lineWidth = 1.5;
+    g.fillStyle = css(mix(PALETTE.background, PALETTE.muted, 0.25)); g.fillRect(0, 0, w, h);
+    g.strokeStyle = css(mix(PALETTE.background, PALETTE.muted, 0.55)); g.lineWidth = 1.5;
     for (let x = 0; x <= w; x += w / 16) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
     for (let y = 0; y <= h; y += w / 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
-    g.strokeStyle = css(mix(PALETTE.background, PALETTE.accent, DARK ? 0.14 : 0.16)); g.lineWidth = 14; g.lineJoin = 'miter';
+    g.strokeStyle = css(mix(PALETTE.background, PALETTE.accent, 0.14)); g.lineWidth = 14; g.lineJoin = 'miter';
     for (const off of [0, 60]) { g.beginPath(); g.moveTo(w * 0.22, h * 0.62 + off); g.lineTo(w / 2, h * 0.4 + off); g.lineTo(w * 0.78, h * 0.62 + off); g.stroke(); }
   });
   floorMat = new THREE.MeshBasicMaterial({ map: floorTex });
@@ -2202,9 +2220,9 @@ function build() {
   scene.add(floor);
 
   // beveled architectural frame
-  const wallMat = new THREE.MeshStandardMaterial({ color: mix(PALETTE.muted, PALETTE.foreground, DARK ? 0.25 : 0.45), roughness: 0.35, metalness: 0.35 });
-  const capMat = new THREE.MeshStandardMaterial({ color: mix(PALETTE.muted, PALETTE.foreground, DARK ? 0.45 : 0.7), roughness: 0.3, metalness: 0.4 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: PALETTE.accent, emissive: PALETTE.accent, emissiveIntensity: DARK ? 0.9 : 0.3 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: mix(PALETTE.muted, PALETTE.foreground, 0.25), roughness: 0.35, metalness: 0.35 });
+  const capMat = new THREE.MeshStandardMaterial({ color: mix(PALETTE.muted, PALETTE.foreground, 0.45), roughness: 0.3, metalness: 0.4 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: PALETTE.accent, emissive: PALETTE.accent, emissiveIntensity: 0.9 });
   // the frame is three instanced draws: wall bodies, caps and ribs, glowing rims
   const box = new THREE.BoxGeometry(1, 1, 1), boxes = (mat, list) => {
     const m = new THREE.InstancedMesh(box, mat, list.length);
@@ -2222,14 +2240,14 @@ function build() {
   boxes(wallMat, walls); boxes(capMat, caps); boxes(rimMat, rims);
 
   // sculpted Vaus paddle: capsule hull, glowing core strip, thruster pods, wings and turrets
-  const paddleMat = new THREE.MeshStandardMaterial({ color: mix(PALETTE.accent, PALETTE.foreground, DARK ? 0.1 : 0), emissive: PALETTE.accent, emissiveIntensity: DARK ? 0.35 : 0.12, roughness: 0.25, metalness: 0.35 });
+  const paddleMat = new THREE.MeshStandardMaterial({ color: mix(PALETTE.accent, PALETTE.foreground, 0.1), emissive: PALETTE.accent, emissiveIntensity: 0.35, roughness: 0.25, metalness: 0.35 });
   paddleMesh = new THREE.Mesh(new THREE.CapsuleGeometry(PADDLE_HALF_H, 2 * (PADDLE_HALF_W - PADDLE_HALF_H), 6, 20), paddleMat);
   paddleMesh.rotation.z = Math.PI / 2;
   paddleMesh.castShadow = true;
   const paddleGroup = new THREE.Group();
   paddleGroup.add(paddleMesh);
   paddleMesh.position.y = PADDLE_HALF_H;
-  coreStrip = new THREE.Mesh(new THREE.BoxGeometry(2 * PADDLE_HALF_W - 0.7, 0.08, 0.2), new THREE.MeshStandardMaterial({ color: PALETTE.cyan, emissive: PALETTE.cyan, emissiveIntensity: DARK ? 1.6 : 0.5 }));
+  coreStrip = new THREE.Mesh(new THREE.BoxGeometry(2 * PADDLE_HALF_W - 0.7, 0.08, 0.2), new THREE.MeshStandardMaterial({ color: PALETTE.cyan, emissive: PALETTE.cyan, emissiveIntensity: 1.6 }));
   coreStrip.position.set(0, PADDLE_HALF_H * 2 + 0.01, 0);
   paddleGroup.add(coreStrip);
   scene.add(paddleGroup);
@@ -2237,13 +2255,13 @@ function build() {
   const rig = new THREE.Group();                         // unscaled parts that ride at the paddle's ends
   scene.add(rig);
   paddleMesh.userData.rig = rig;
-  const podMat = new THREE.MeshStandardMaterial({ color: mix(PALETTE.muted, PALETTE.foreground, 0.4), metalness: 0.6, roughness: 0.3, emissive: PALETTE.orange, emissiveIntensity: DARK ? 0.25 : 0.05 });
+  const podMat = new THREE.MeshStandardMaterial({ color: mix(PALETTE.muted, PALETTE.foreground, 0.4), metalness: 0.6, roughness: 0.3, emissive: PALETTE.orange, emissiveIntensity: 0.25 });
   const podGeo = new THREE.CylinderGeometry(0.14, 0.18, 0.4, 10).rotateX(Math.PI / 2);
   for (const s of [-1, 1]) { const m = new THREE.Mesh(podGeo, podMat); m.userData.side = s; m.castShadow = true; rig.add(m); podMeshes.push(m); }
-  const wingMat = new THREE.MeshStandardMaterial({ color: PALETTE.blue, emissive: PALETTE.blue, emissiveIntensity: DARK ? 0.8 : 0.25, metalness: 0.3, roughness: 0.3 });
+  const wingMat = new THREE.MeshStandardMaterial({ color: PALETTE.blue, emissive: PALETTE.blue, emissiveIntensity: 0.8, metalness: 0.3, roughness: 0.3 });
   const wingGeo = new THREE.BoxGeometry(0.16, 0.22, 0.46);
   for (let i = 0; i < 3; i++) for (const s of [-1, 1]) { const m = new THREE.Mesh(wingGeo, wingMat); m.userData = { side: s, i }; m.visible = false; rig.add(m); wingMeshes.push(m); }
-  const turretMat = new THREE.MeshStandardMaterial({ color: mix(PALETTE.muted, PALETTE.foreground, 0.5), metalness: 0.7, roughness: 0.25, emissive: PALETTE.red, emissiveIntensity: DARK ? 0.6 : 0.2 });
+  const turretMat = new THREE.MeshStandardMaterial({ color: mix(PALETTE.muted, PALETTE.foreground, 0.5), metalness: 0.7, roughness: 0.25, emissive: PALETTE.red, emissiveIntensity: 0.6 });
   const turretGeo = new THREE.CylinderGeometry(0.06, 0.1, 0.55, 8).rotateX(Math.PI / 2);
   for (const k of [-0.78, 0.78, 0]) { const m = new THREE.Mesh(turretGeo, turretMat); m.userData.k = k; m.visible = false; rig.add(m); turretMeshes.push(m); }
   const aimMat = new THREE.MeshBasicMaterial({ color: FX.pw.C, transparent: true, opacity: 0.85 });
@@ -2252,8 +2270,8 @@ function build() {
 
   // balls and their pierce/zap aura
   const ballGeo = new THREE.SphereGeometry(BALL_RADIUS, 20, 14);
-  const ballMat = new THREE.MeshStandardMaterial({ color: PALETTE.foreground, emissive: PALETTE.cyan, emissiveIntensity: DARK ? 0.8 : 0.25, roughness: 0.2 });
-  const haloMat = new THREE.MeshBasicMaterial({ color: FX.pierce, transparent: true, opacity: DARK ? 0.45 : 0.35, depthWrite: false, blending: DARK ? THREE.AdditiveBlending : THREE.NormalBlending });
+  const ballMat = new THREE.MeshStandardMaterial({ color: PALETTE.foreground, emissive: PALETTE.cyan, emissiveIntensity: 0.8, roughness: 0.2 });
+  const haloMat = new THREE.MeshBasicMaterial({ color: FX.pierce, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending });
   const haloGeo = new THREE.SphereGeometry(BALL_RADIUS * 1.7, 16, 12);
   ballInst = instPool(ballGeo, ballMat, MAX_BALLS);
   haloInst = instPool(haloGeo, haloMat, MAX_BALLS);
@@ -2330,10 +2348,10 @@ function build() {
 
   // the Monolith: faceted core, twin orbiting rings and buttress pillars
   bossGroup = new THREE.Group();
-  bossCore = new THREE.Mesh(new THREE.IcosahedronGeometry(0.85, 1), new THREE.MeshStandardMaterial({ color: PALETTE.red, emissive: PALETTE.red, emissiveIntensity: DARK ? 1.2 : 0.4, flatShading: true, metalness: 0.4, roughness: 0.3 }));
+  bossCore = new THREE.Mesh(new THREE.IcosahedronGeometry(0.85, 1), new THREE.MeshStandardMaterial({ color: PALETTE.red, emissive: PALETTE.red, emissiveIntensity: 1.2, flatShading: true, metalness: 0.4, roughness: 0.3 }));
   bossCore.position.y = 0.9;
   bossGroup.add(bossCore);
-  const ringMat = new THREE.MeshStandardMaterial({ color: mix(PALETTE.muted, PALETTE.foreground, 0.5), metalness: 0.7, roughness: 0.25, emissive: PALETTE.magenta, emissiveIntensity: DARK ? 0.4 : 0.1 });
+  const ringMat = new THREE.MeshStandardMaterial({ color: mix(PALETTE.muted, PALETTE.foreground, 0.5), metalness: 0.7, roughness: 0.25, emissive: PALETTE.magenta, emissiveIntensity: 0.4 });
   for (const r of [1.25, 1.5]) { const m = new THREE.Mesh(new THREE.TorusGeometry(r, 0.07, 8, 48), ringMat); m.position.y = 0.9; bossGroup.add(m); bossRings.push(m); }
   const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.45, 0.3, 8), ringMat);
   plinth.position.y = 0.15;
@@ -2355,7 +2373,7 @@ function build() {
   bossTwin.visible = false; bossGroup.add(bossTwin);
   bossGroup.visible = false;
   scene.add(bossGroup);
-  const orbGeo = new THREE.SphereGeometry(0.24, 14, 10), orbMat = new THREE.MeshStandardMaterial({ color: PALETTE.red, emissive: PALETTE.red, emissiveIntensity: DARK ? 1.5 : 0.5 });
+  const orbGeo = new THREE.SphereGeometry(0.24, 14, 10), orbMat = new THREE.MeshStandardMaterial({ color: PALETTE.red, emissive: PALETTE.red, emissiveIntensity: 1.5 });
   orbInst = instPool(orbGeo, orbMat, world.orbs.length);
 
   // portals, bumpers, rail tracks
@@ -2363,37 +2381,37 @@ function build() {
   for (let i = 0; i < 4; i++) {
     const col = i >> 1 ? PALETTE.magenta : PALETTE.cyan;   // meshes 0,1 are pair 0 (cyan A and B); 2,3 are pair 1 (magenta A and B)
     const g = new THREE.Group();
-    g.add(new THREE.Mesh(portalGeo, new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: DARK ? 1.2 : 0.4 })));
-    const disc = new THREE.Mesh(discGeo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: DARK ? 0.45 : 0.3, blending: DARK ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: false }));
+    g.add(new THREE.Mesh(portalGeo, new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.2 })));
+    const disc = new THREE.Mesh(discGeo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }));
     disc.position.y = 0.02; g.add(disc); g.userData.disc = disc;
     g.visible = false; scene.add(g); portalMeshes.push(g);
   }
   const bumpGeo = new THREE.CylinderGeometry(0.62, 0.72, 0.55, 8), bumpCapGeo = new THREE.CylinderGeometry(0.4, 0.5, 0.12, 8);
   for (let i = 0; i < 4; i++) {
     const g = new THREE.Group();
-    const body = new THREE.Mesh(bumpGeo, new THREE.MeshStandardMaterial({ color: mix(PALETTE.magenta, PALETTE.muted, 0.2), metalness: 0.5, roughness: 0.3, emissive: PALETTE.magenta, emissiveIntensity: DARK ? 0.4 : 0.1 }));
+    const body = new THREE.Mesh(bumpGeo, new THREE.MeshStandardMaterial({ color: mix(PALETTE.magenta, PALETTE.muted, 0.2), metalness: 0.5, roughness: 0.3, emissive: PALETTE.magenta, emissiveIntensity: 0.4 }));
     body.position.y = 0.27; body.castShadow = true; g.add(body);
-    const cap = new THREE.Mesh(bumpCapGeo, new THREE.MeshStandardMaterial({ color: PALETTE.foreground, emissive: PALETTE.magenta, emissiveIntensity: DARK ? 1 : 0.3 }));
+    const cap = new THREE.Mesh(bumpCapGeo, new THREE.MeshStandardMaterial({ color: PALETTE.foreground, emissive: PALETTE.magenta, emissiveIntensity: 1 }));
     cap.position.y = 0.6; g.add(cap); g.userData.cap = cap;
     g.visible = false; scene.add(g); bumperMeshes.push(g);
   }
-  const railMat = new THREE.MeshStandardMaterial({ color: PALETTE.cyan, emissive: PALETTE.cyan, emissiveIntensity: DARK ? 0.9 : 0.3, transparent: true, opacity: 0.8 });
+  const railMat = new THREE.MeshStandardMaterial({ color: PALETTE.cyan, emissive: PALETTE.cyan, emissiveIntensity: 0.9, transparent: true, opacity: 0.8 });
   for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 0.04, 0.06), railMat); m.visible = false; scene.add(m); railMeshes.push(m); }
 
   // lasers, barrier
-  const laserGeo = new THREE.BoxGeometry(0.09, 0.09, 0.7), laserMat = new THREE.MeshStandardMaterial({ color: PALETTE.red, emissive: PALETTE.red, emissiveIntensity: DARK ? 2 : 0.6 });
+  const laserGeo = new THREE.BoxGeometry(0.09, 0.09, 0.7), laserMat = new THREE.MeshStandardMaterial({ color: PALETTE.red, emissive: PALETTE.red, emissiveIntensity: 2 });
   laserInst = instPool(laserGeo, laserMat, world.lasers.length);
   const barGeo = new THREE.BoxGeometry(W * 2, 0.07, 0.08);
   for (let i = 0; i < 3; i++) {
-    const m = new THREE.Mesh(barGeo, new THREE.MeshStandardMaterial({ color: PALETTE.green, emissive: PALETTE.green, emissiveIntensity: DARK ? 1.4 : 0.45, transparent: true, opacity: 0.9 }));
+    const m = new THREE.Mesh(barGeo, new THREE.MeshStandardMaterial({ color: PALETTE.green, emissive: PALETTE.green, emissiveIntensity: 1.4, transparent: true, opacity: 0.9 }));
     m.position.set(0, 0.12 + i * 0.1, -BARRIER_Y + i * 0.14); m.visible = false; scene.add(m); barrierMeshes.push(m);
   }
 
   buildPickups();
-  missileInst = instPool(new THREE.ConeGeometry(0.15, 0.62, 8).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: PALETTE.orange, emissive: PALETTE.orange, emissiveIntensity: DARK ? 1.6 : 0.5 }), missiles.length);
-  pelletInst = instPool(new THREE.OctahedronGeometry(0.17, 0), new THREE.MeshStandardMaterial({ color: PALETTE.yellow, emissive: PALETTE.yellow, emissiveIntensity: DARK ? 1.8 : 0.5, flatShading: true }), world.lasers.length);
+  missileInst = instPool(new THREE.ConeGeometry(0.15, 0.62, 8).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: PALETTE.orange, emissive: PALETTE.orange, emissiveIntensity: 1.6 }), missiles.length);
+  pelletInst = instPool(new THREE.OctahedronGeometry(0.17, 0), new THREE.MeshStandardMaterial({ color: PALETTE.yellow, emissive: PALETTE.yellow, emissiveIntensity: 1.8, flatShading: true }), world.lasers.length);
   wellMesh = new THREE.Group();
-  const wellMat = new THREE.MeshStandardMaterial({ color: PALETTE.magenta, emissive: PALETTE.magenta, emissiveIntensity: DARK ? 1.3 : 0.4, transparent: true, opacity: 0.85 });
+  const wellMat = new THREE.MeshStandardMaterial({ color: PALETTE.magenta, emissive: PALETTE.magenta, emissiveIntensity: 1.3, transparent: true, opacity: 0.85 });
   for (const r of [0.5, 1.1, 1.8]) wellMesh.add(new THREE.Mesh(new THREE.TorusGeometry(r, 0.05, 6, 40, Math.PI * 1.5).rotateX(Math.PI / 2), wellMat));
   wellMesh.visible = false; scene.add(wellMesh);
 
@@ -2405,15 +2423,14 @@ function build() {
   pGeo.setAttribute('palpha', new THREE.BufferAttribute(pAlpha, 1).setUsage(THREE.DynamicDrawUsage));
   const pMat = new THREE.ShaderMaterial({
     uniforms: pUniforms, transparent: true, depthWrite: false,
-    blending: DARK ? THREE.AdditiveBlending : THREE.NormalBlending,
+    blending: THREE.AdditiveBlending,
     vertexShader: `attribute vec3 pcolor; attribute float psize; attribute float palpha; uniform float uScale; uniform float uMaxSize; varying vec3 vC; varying float vA;
       void main() { vC = pcolor; vA = palpha; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = min(psize * uScale / -mv.z, uMaxSize); gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `varying vec3 vC; varying float vA;
       void main() { float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard;
         float r = 1.0 - d * 2.0, core = pow(r, 5.0);
-        ${DARK ? `float a = pow(r, 1.4) * 0.85 + core * 0.4;
-        vec3 col = vC * (1.25 + core * 2.6);` : `float a = smoothstep(0.5, 0.4, d);
-        vec3 col = mix(vC * 0.55, vC * 1.08, smoothstep(0.46, 0.22, d));`}
+        float a = pow(r, 1.4) * 0.85 + core * 0.4;
+        vec3 col = vC * (1.25 + core * 2.6);
         gl_FragColor = vec4(col, min(1.0, a * vA));
         #include <colorspace_fragment>
       }`,
@@ -2427,7 +2444,7 @@ function build() {
   for (let i = 0; i < DUST; i++) {
     dPos.set([rr(W + 3), 0.3 + Math.random() * 4, rr(H + 2)], i * 3);
     dCol.set([FX.dust.r, FX.dust.g, FX.dust.b], i * 3);
-    dSize[i] = 0.06 + Math.random() * 0.1; dAlpha[i] = DARK ? 0.35 + Math.random() * 0.4 : 0.35;
+    dSize[i] = 0.06 + Math.random() * 0.1; dAlpha[i] = 0.35 + Math.random() * 0.4;
   }
   dustGeo.setAttribute('position', new THREE.BufferAttribute(dPos, 3).setUsage(THREE.DynamicDrawUsage));
   dustGeo.setAttribute('pcolor', new THREE.BufferAttribute(dCol, 3));
@@ -2437,19 +2454,19 @@ function build() {
   dust.frustumCulled = false;
   scene.add(dust);
 
-  shardMesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.12, 0), new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.35, metalness: 0.3, emissive: DARK ? '#ffffff' : '#000000', emissiveIntensity: DARK ? 0.08 : 0 }), SHARDS);
+  shardMesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.12, 0), new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.35, metalness: 0.3, emissive: '#ffffff', emissiveIntensity: 0.08 }), SHARDS);
   shardMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   _dummy.scale.setScalar(0); _dummy.updateMatrix();
   for (let i = 0; i < SHARDS; i++) { shardMesh.setMatrixAt(i, _dummy.matrix); shardMesh.setColorAt(i, _c.set(PALETTE.foreground)); }
   shardMesh.castShadow = false;
   shardMesh.frustumCulled = false;
   scene.add(shardMesh);
-  ringMesh = new THREE.InstancedMesh(new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: DARK ? THREE.AdditiveBlending : THREE.NormalBlending }), RINGS);
+  ringMesh = new THREE.InstancedMesh(new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), RINGS);
   ringMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   for (let i = 0; i < RINGS; i++) { ringMesh.setMatrixAt(i, _dummy.matrix); ringMesh.setColorAt(i, _c.set(PALETTE.foreground)); }
   ringMesh.frustumCulled = false;
   scene.add(ringMesh);
-  const lineMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: DARK ? THREE.AdditiveBlending : THREE.NormalBlending });
+  const lineMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   const mkLines = segs => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(segs * 6), 3).setUsage(THREE.DynamicDrawUsage));
@@ -2464,16 +2481,14 @@ function build() {
   buildElements();
   tetherLines = mkLines(TETHERS);
 
-  if (DARK) {
-    composer = new THREE.EffectComposer(renderer);
-    composer.addPass(new THREE.RenderPass(scene, camera));
-    // bloom is a blur: computed at a third of the canvas resolution it looks the same at a ninth of the fill cost
-    const bloom = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth / 3, innerHeight / 3), 0.75, 0.45, 0.62);
-    const bloomSize = bloom.setSize.bind(bloom);
-    bloom.setSize = (w, h) => bloomSize(Math.max(1, Math.round(w / 3)), Math.max(1, Math.round(h / 3)));
-    composer.addPass(bloom);
-    composer.addPass(new THREE.OutputPass());
-  }
+  composer = new THREE.EffectComposer(renderer);
+  composer.addPass(new THREE.RenderPass(scene, camera));
+  // bloom is a blur: computed at a third of the canvas resolution it looks the same at a ninth of the fill cost
+  const bloom = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth / 3, innerHeight / 3), 0.75, 0.45, 0.62);
+  const bloomSize = bloom.setSize.bind(bloom);
+  bloom.setSize = (w, h) => bloomSize(Math.max(1, Math.round(w / 3)), Math.max(1, Math.round(h / 3)));
+  composer.addPass(bloom);
+  composer.addPass(new THREE.OutputPass());
 
   // HUD stack cards: one per lasting effect and one badge per live synergy; a symbol and a colour, never a letter to memorize
   const svg = (d, fill = false) => `<svg viewBox="0 0 14 14" width="14" height="14" fill="${fill ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
@@ -2517,10 +2532,10 @@ function buildPickups() {
   const mats = new Map();
   const M = (c, glow = 1) => {
     const key = css(c) + glow;
-    if (!mats.has(key)) mats.set(key, new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: (DARK ? 0.95 : 0.3) * glow, roughness: 0.3, metalness: 0.3, flatShading: true }));
+    if (!mats.has(key)) mats.set(key, new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.95 * glow, roughness: 0.3, metalness: 0.3, flatShading: true }));
     return mats.get(key);
   };
-  const white = mix(P.foreground, P.cyan, 0.15), steel = mix(P.muted, P.foreground, 0.5), dark = mix(P.background, P.red, DARK ? 0.22 : 0.6), crimson = mix(P.red, P.background, 0.2);
+  const white = mix(P.foreground, P.cyan, 0.15), steel = mix(P.muted, P.foreground, 0.5), dark = mix(P.background, P.red, 0.22), crimson = mix(P.red, P.background, 0.2);
   const gold = mix(P.yellow, P.orange, 0.35), teal = mix(P.green, P.cyan, 0.5), ice = mix(P.blue, P.foreground, 0.45);
   const part = (g, geo, mat, x = 0, y = 0, sx = 1, sy = sx, sz = sx, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, 0); m.scale.set(sx, sy, sz); m.rotation.z = rz; g.add(m); return m; };
   // the shared look of danger: a dark core, a ring of crimson spikes that spins, a red warning ring that pulses
@@ -2670,6 +2685,7 @@ function loadStage(index) {
   wellMesh.visible = !!world.well;
   if (world.well) wellMesh.position.set(world.well.x, 0.06, -world.well.y);
   if (world.boss) bossGroup.scale.setScalar(world.boss.maxHits < 30 ? 0.8 : 1);
+  holdPaddle();
   serveBall();
   bannerT = 3.2;
   $('banner').innerHTML = `<small>STAGE ${index + 1} / ${STAGES.length}</small><b></b><span></span>`;
@@ -2701,6 +2717,7 @@ function reset() {
   keyVel = 0; sinceDrop = 0; hitStop = 0; shrinkT = 0; frenzyT = 0;
   paddle.hw = PADDLE_HALF_W * EXPAND[expandTier];
   setPaddleX(0, null);
+  holdPaddle();
   paddle.prevX = paddle.x;
   paddle.vel = 0;
   _xHistory.length = 0;
@@ -2722,7 +2739,12 @@ function update(dt) {
   keyVel = THREE.MathUtils.damp(keyVel, move * KEY_SPEED, 18, dt);
   if (move !== 0 || Math.abs(keyVel) > 0.05) {
     setPaddleX(paddle.x + keyVel * dt, move !== 0 ? 'keys' : null);
+    holdPaddle();
     if (move === 0 && Math.abs(keyVel) < 0.3) keyVel = 0;
+  }
+  if (inputMode !== 'keys' && Math.abs(paddleTargetX - paddle.x) > 0) {   // settle what is left between input events
+    paddleTargetX = clamp(paddleTargetX, -paddleMaxX(world), paddleMaxX(world));
+    setPaddleX(stepPaddleFilter(paddleTargetX, dt), null);
   }
   paddle.vel = measurePaddleVel();
   shrinkT = Math.max(0, shrinkT - dt);
@@ -2802,7 +2824,7 @@ function drawEffects(dt) {
     pPos[j] += pVel[j] * dt; pPos[j + 1] += pVel[j + 1] * dt; pPos[j + 2] += pVel[j + 2] * dt;
     if (pPos[j + 1] < 0.02) { pPos[j + 1] = 0.02; pVel[j + 1] *= -0.4; }
     const f = Math.max(0, pLife[i] / pMax[i]);
-    pAlpha[i] = DARK ? f : Math.min(1, f * 1.6);
+    pAlpha[i] = f;
     pSize[i] = pS0[i] * (0.35 + 0.65 * f);
   }
   if (pCursor >= pActive) pCursor = 0;
@@ -2852,7 +2874,7 @@ function drawEffects(dt) {
     _dummy.scale.set(r, 1, r);
     _dummy.updateMatrix();
     ringMesh.setMatrixAt(i, _dummy.matrix);
-    ringMesh.setColorAt(i, _c.copy(ring.col[i]).lerp(DARK ? _black : _bg, 1 - f));
+    ringMesh.setColorAt(i, _c.copy(ring.col[i]).lerp(_black, 1 - f));
   }
   ringMesh.instanceMatrix.needsUpdate = true;
   ringMesh.instanceColor.needsUpdate = true;
@@ -2865,7 +2887,7 @@ function drawEffects(dt) {
     if (bolt.life[i] <= 0) continue;
     bolt.life[i] -= dt;
     const f = Math.max(0, bolt.life[i] / bolt.max[i]), flick = Math.random() < 0.2 ? 0.35 : 1;
-    _c.copy(bolt.col[i]).lerp(DARK ? _black : _bg, 1 - f * flick);
+    _c.copy(bolt.col[i]).lerp(_black, 1 - f * flick);
     let px = bolt.x0[i], py = bolt.y0[i], ph = 0.55;
     for (let s = 1; s <= BOLT_SEGS; s++) {
       const t = s / BOLT_SEGS, jit = s === BOLT_SEGS ? 0 : 0.4;
@@ -2882,7 +2904,7 @@ function drawEffects(dt) {
   // shield tethers from each live generator to the bricks it guards
   const tp = tetherLines.geometry.attributes.position, tc = tetherLines.geometry.attributes.color;
   let tn = 0;
-  _c.copy(FX.shield).multiplyScalar(DARK ? 0.6 + 0.4 * Math.sin(gameTime * 6) : 1);
+  _c.copy(FX.shield).multiplyScalar(0.6 + 0.4 * Math.sin(gameTime * 6));
   for (const br of world.bricks) {
     if (tn >= TETHERS || !br.alive || !br.shield || !br.shield.alive) continue;
     tp.setXYZ(tn * 2, br.shield.x, 0.52, -br.shield.y); tp.setXYZ(tn * 2 + 1, br.x, 0.52, -br.y);
@@ -2934,7 +2956,7 @@ function drawBricks(dt, t) {
     if (br.type === 'generator') glow += 0.25 * Math.sin(t * 5);
     if (br.regenT > 0) glow += 0.35 + 0.35 * Math.sin(t * (4 + (6 - br.regenT) * 2));
     if (br.shield && br.shield.alive) glow += 0.12;
-    glow = Math.round(((DARK ? glow : glow * 0.4) + br.flash * (DARK ? 0.9 : 0.4)) * 200) / 200;
+    glow = Math.round((glow + br.flash * 0.9) * 200) / 200;
     if (glow !== br._g) { br._g = glow; m.geometry.attributes.aGlow.array[br._i] = glow; m._dg = true; }
     const f = Math.round(br.flash * 100) / 100, sig = br.x * 7919 + br.y * 104729 + f + br.hw * 13 + br.hh * 17;
     if (sig !== br._m) {
@@ -2973,7 +2995,7 @@ function draw(dt) {
   _stepSubsteps = 0;
   const t = performance.now() / 1000, playing = state === 'playing', laserTier = weapon === 'L' ? weaponTier : 0;
 
-  // the paddle is drawn exactly where the input put it; only the bank eases
+  // the paddle is drawn exactly where physics has it (the filtered input); only the bank eases
   const g = paddleMesh.userData.group, rig = paddleMesh.userData.rig;
   g.position.set(paddle.x, 0, -paddle.y);
   g.scale.x = paddle.hw / PADDLE_HALF_W;
@@ -2982,7 +3004,7 @@ function draw(dt) {
   recoil = Math.max(0, recoil - dt);
   rig.position.set(paddle.x, 0, -paddle.y);
   rig.rotation.z = g.rotation.z;
-  paddleMesh.material.emissiveIntensity = (DARK ? 0.35 : 0.12) + recoil * 3;
+  paddleMesh.material.emissiveIntensity = 0.35 + recoil * 3;
   for (const m of podMeshes) m.position.set(m.userData.side * (paddle.hw - 0.2), 0.2, 0.32);
   for (const m of wingMeshes) { m.visible = m.userData.i < expandTier; m.position.set(m.userData.side * (paddle.hw + 0.05 - m.userData.i * 0.22), 0.3, 0.05); }
   turretMeshes.forEach((m, i) => { m.visible = laserTier > 0 && (i < 2 || laserTier >= 2); m.position.set(m.userData.k * paddle.hw, 0.62, -0.1); m.scale.z = laserTier >= 3 ? 1.35 : 1; });
@@ -3005,7 +3027,7 @@ function draw(dt) {
   // Catch Grip: an energy clamp along the paddle top while Button 2 is held with Catch active
   const gripping = playing && world.catchT > 0 && world.balls.some(b => b.docked);
   coreStrip.material.emissive.set(gripping ? FX.pw.C : PALETTE.cyan);
-  coreStrip.material.emissiveIntensity = (DARK ? 1.6 : 0.5) * (gripping ? 1.6 + 0.4 * Math.sin(t * 20) : 1);
+  coreStrip.material.emissiveIntensity = 1.6 * (gripping ? 1.6 + 0.4 * Math.sin(t * 20) : 1);
   if (gripping) for (let k = 0; k < 3; k++) emitP(paddle.x + rr(paddle.hw * 0.9), 0.5, -paddle.y, rr(0.3), 0.8 + Math.random(), rr(0.2), FX.pw.C, 0.16, 0.25, 0, 2);
   // balls, comet trails, auras, chrono rings
   const meteor = world.pierceT > 0, fever = comboTier(combo) >= 8;
@@ -3050,7 +3072,7 @@ function draw(dt) {
     bossCore.rotation.y += dt * (0.6 + (1 - hp) * 2);
     bossCore.rotation.x += dt * 0.3;
     bossCore.scale.setScalar(1 + br.flash * 0.15 + (charging ? 0.1 * Math.sin(t * 30) : 0));
-    bossCore.material.emissiveIntensity = (DARK ? 1 : 0.35) + br.flash * 1.5 + (charging ? 1 : 0);
+    bossCore.material.emissiveIntensity = 1 + br.flash * 1.5 + (charging ? 1 : 0);
     bossRings[0].rotation.x = t * 0.7; bossRings[1].rotation.y = t * 0.9; bossRings[1].rotation.x = 1.2;
     const twin = STAGES[stageIndex].name.includes('SENTINEL');
     bossTwin.visible = twin; bossCore.visible = !twin; for (const r of bossRings) r.visible = !twin;
@@ -3249,6 +3271,7 @@ window.__ARCHANOID__ = Object.freeze({
   get paddleX() { return paddle.x; },
   get paddleVelX() { return paddle.vel; },
   get renderedPaddleX() { return paddleMesh.userData.group.position.x; },
+  get paddleFilter() { return Object.freeze({ minCutoff: ONE_EURO_MIN_CUTOFF, beta: ONE_EURO_BETA, dCutoff: ONE_EURO_D_CUTOFF, lastCutoffHz: oeLastCutoff, lastLatencyMs: oeLastLatencyMs, targetX: paddleTargetX, filteredX: paddle.x }); },
   get paddleHalfW() { return paddle.hw; },
   get arenaHalfW() { return ARENA_HALF_W; },
   get arenaHalfH() { return ARENA_HALF_H; },
@@ -3293,6 +3316,7 @@ window.__ARCHANOID__ = Object.freeze({
         x = ((x % (2 * span)) + 2 * span) % (2 * span);
         x = (x > span ? 2 * span - x : x) - (ARENA_HALF_W - BALL_RADIUS);
         setPaddleX(paddle.x + clamp(x - _apAim * paddle.hw - paddle.x, -70 * STEP, 70 * STEP), null);
+        holdPaddle();
       }
       if (world.balls.some(b => b.docked)) launchDocked();
       if (_auto) { fireRight(); fireMid(); }
