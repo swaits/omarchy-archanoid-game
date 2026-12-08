@@ -34,7 +34,8 @@ Synergies:
 - Arcade combo meter up to ×8 Fever (×16 during Frenzy)
 - Endgame rubber-banding: a stall on the last bricks locks on, then missiles finish the level
 - Elemental VFX: fire, ice, 3D tornados, branching lightning, flash lights, directional camera shake
-- Dark bloom and light themes
+- Velocity-adaptive 1€ paddle smoothing (~4.5 ms slow aim, ≤ 1 ms fast flick)
+- One unified dark-arcade design with neon bloom and additive glow (ignores light desktop themes)
 
 ## Test
 
