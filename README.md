@@ -7,7 +7,7 @@ Archanoid 2.0: a modern 3D Arkanoid for Omarchy Game Vibes with precision mouse 
 ## Install in Omarchy Game Vibes
 
 ```bash
-git clone https://git.swaits.com/swaits/archanoid.git ~/Games/vibes/archanoid
+mkdir -p ~/Games/vibes && git clone https://git.swaits.com/swaits/archanoid.git ~/Games/vibes/archanoid
 ```
 
 Then open **Game Vibes** from the Omarchy app launcher (or run `omarchy games vibes launch archanoid`) and pick **Archanoid**. Update anytime with `git -C ~/Games/vibes/archanoid pull`.
