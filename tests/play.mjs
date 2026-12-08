@@ -1003,6 +1003,48 @@ try {
 
   // ---------- 20. RF-2 warp/cooldown audit ----------
   await rf2WarpCooldownTests();
+  // ---------- 21. RF-3: drawBricks never inherits a scratch rotation ----------
+  // Every _dummy write must supply a full TRS. A tornado rotates _dummy, and while a ball is in a Tron transit
+  // no ball/aim instance is drawn, so nothing resets it: the next drawBricks() must still write pure
+  // translation+scale. Sampled from the real InstancedMesh buffers mid-warp and after the warp exits.
+  section('21. RF-3 moving bricks keep zero rotation while a tornado runs and every ball warps');
+  await freshRound(24);
+  const RF3_STAGES = [5, 9, 13, 17, 19];
+  const RF3_ROT = [1, 2, 4, 6, 8, 9];                 // off-diagonal terms of a pure TRS matrix
+  let rf3Frames = 0, rf3MidFrames = 0, rf3Matrices = 0, rf3Fresh = 0;
+  for (const s of RF3_STAGES) {
+    const run = await evaluate(`new Promise(resolve => {
+      const a = window.__ARCHANOID__, t = window.__t;
+      a.jumpToStage(${s});                                            // re-packs: every brick writes its matrix next draw
+      a.VFX.slam({ ball: { x: 0, y: 2 }, target: { x: 1, y: 1 } });   // a live portal tornado leaves _dummy rotated
+      const p = a.portals[0];
+      const enter = (px, py, vx, vy) => { a.placeTestBall(px, py, vx, vy); t.step(0.05); return a.balls.some(b => b.warping); };
+      if (!enter(p.ax, p.ay, 1, -6) && !enter(p.bx, p.by, -1, 6)) resolve([]);
+      const frames = []; let after = 0;
+      const tick = () => {
+        const warping = a.balls.length > 0 && a.balls.every(b => b.warping);
+        frames.push({ warping, tornado: a.vfxStats.tornado, bricks: a.brickMatrices });
+        if (!warping) after++;
+        if (frames.length >= 45 || (after >= 3 && frames.length > 1)) return resolve(frames);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    })`, { awaitPromise: true, timeoutMs: 20000 });
+    const mid = run.filter(f => f.warping), post = run.filter(f => !f.warping);
+    let bad = null, checked = 0, fresh = 0;
+    for (const f of run) for (const b of f.bricks) {
+      checked++;
+      const e = b.m, rot = Math.max(...RF3_ROT.map(k => Math.abs(e[k])));
+      if (rot > 1e-6 && !bad) bad = { type: b.type, rot: +rot.toFixed(4), m: e };
+      if (e[0] > 0 && e[5] > 0 && e[10] > 0 && Math.abs(e[12] - b.x) < 1e-6 && Math.abs(e[14] + b.y) < 1e-6) fresh++;
+    }
+    rf3Frames += run.length; rf3MidFrames += mid.length; rf3Matrices += checked; rf3Fresh += fresh;
+    check(`stage ${s} portal warp: every ball warping under a live tornado, frames after exit`, mid.length >= 1 && post.length >= 1 && mid.every(f => f.warping && f.tornado > 0),
+      `frames=${run.length} midWarp=${mid.length} afterExit=${post.length} tornado=${Math.max(0, ...run.map(f => f.tornado))}`);
+    check(`stage ${s} bricks: zero rotation in every instance matrix (mid-warp and after exit)`, bad === null, bad ? JSON.stringify(bad) : `${checked} matrices, 6 off-diagonals <= 1e-6`);
+    check(`stage ${s} bricks: diagonal scale positive and translation matches the live brick`, checked > 0 && fresh === checked, `fresh=${fresh}/${checked}`);
+  }
+  console.log(`  REACH measured: ${RF3_STAGES.length}/${RF3_STAGES.length} portal stages, ${rf3MidFrames} mid-warp frames, ${rf3Matrices} brick matrices checked, ${rf3Fresh} verified as freshly written (${rf3Frames} rendered frames sampled)`);
 
   // ---------- 9. reach: 50 seeded runs ----------
   section('9. Reach: 50 seeded deterministic runs (#seed=1..50)');
