@@ -1237,7 +1237,7 @@ const PMAX = 4200;
 const pPos = new Float32Array(PMAX * 3), pCol = new Float32Array(PMAX * 3), pSize = new Float32Array(PMAX), pAlpha = new Float32Array(PMAX);
 const pVel = new Float32Array(PMAX * 3), pLife = new Float32Array(PMAX), pMax = new Float32Array(PMAX), pS0 = new Float32Array(PMAX), pGrav = new Float32Array(PMAX), pDrag = new Float32Array(PMAX);
 let pCursor = 0, pActive = 0, pGeo, shardMesh, ringMesh, boltLines, tetherLines, dustGeo;
-const pUniforms = { uScale: { value: 400 } };
+const pUniforms = { uScale: { value: 400 }, uMaxSize: { value: 40 } };   // uMaxSize bounds overdraw, in drawing-buffer pixels
 const SHARDS = 520, RINGS = 96, BOLTS = 72, BOLT_SEGS = 7, TETHERS = 64, DUST = 320;
 const shard = { pos: new Float32Array(SHARDS * 3), vel: new Float32Array(SHARDS * 3), rot: new Float32Array(SHARDS * 3), spin: new Float32Array(SHARDS * 3), life: new Float32Array(SHARDS), max: new Float32Array(SHARDS), size: new Float32Array(SHARDS) };
 const ring = { x: new Float32Array(RINGS), y: new Float32Array(RINGS), z: new Float32Array(RINGS), r0: new Float32Array(RINGS), r1: new Float32Array(RINGS), life: new Float32Array(RINGS), max: new Float32Array(RINGS), col: Array.from({ length: RINGS }, () => new THREE.Color()) };
@@ -1301,15 +1301,18 @@ function fireworks(n = 6) {
   }
 }
 
-// ---- elemental layer: fire plumes, frost crystals, tornados, flash cores, arena lights, camera kinetics.
+// ---- elemental layer: fire plumes, frost crystals, tornados, flash cores, floor flashes, camera kinetics.
 // Every pool is sized here and its meshes made once in buildElements(); spawning only writes into slots. ----
-const FIRES = 24, FROST = 56, TWISTERS = 6, TW_RINGS = 10, FLASHES = 10, LIGHTS = 1;
+const FIRES = 24, FROST = 56, TWISTERS = 6, TW_RINGS = 10, FLASHES = 10, DECALS = 6;
 const plume = { x: new Float32Array(FIRES), y: new Float32Array(FIRES), k: new Float32Array(FIRES), life: new Float32Array(FIRES), max: new Float32Array(FIRES) };
 const frost = { pos: new Float32Array(FROST * 3), rot: new Float32Array(FROST * 3), spin: new Float32Array(FROST * 3), ph: new Float32Array(FROST), size: new Float32Array(FROST) };
 const twist = { x: new Float32Array(TWISTERS), y: new Float32Array(TWISTERS), s: new Float32Array(TWISTERS), life: new Float32Array(TWISTERS), max: new Float32Array(TWISTERS), col: Array.from({ length: TWISTERS }, () => new THREE.Color()) };
 const flash = { x: new Float32Array(FLASHES), y: new Float32Array(FLASHES), r: new Float32Array(FLASHES), life: new Float32Array(FLASHES), max: new Float32Array(FLASHES), col: Array.from({ length: FLASHES }, () => new THREE.Color()) };
-const arenaLights = [], lightLife = new Float32Array(LIGHTS), lightMax = new Float32Array(LIGHTS), lightPow = new Float32Array(LIGHTS);
-let plumeCursor = 0, twistCursor = 0, flashCursor = 0, lightCursor = 0, frostAmt = 0, frostMesh, twistMesh, flashMesh;
+// Floor flashes are textured quads, not lights: a PointLight makes every PBR pixel in the arena pay for it.
+const decals = [], decalLife = new Float32Array(DECALS), decalSize = new Float32Array(DECALS), decalPow = new Float32Array(DECALS), DECAL_TIME = 0.24;
+// smoothed frame time; when it runs long and the cloud is already thick, ambient spawns thin by 30%
+let frameAvg = 1 / 120, spawnKeep = 1;
+let plumeCursor = 0, twistCursor = 0, flashCursor = 0, decalCursor = 0, frostAmt = 0, frostMesh, twistMesh, flashMesh;
 const cam = { kx: 0, ky: 0, vx: 0, vy: 0, roll: 0, vroll: 0, fov: 0, vfov: 0, ax: 0, ay: 0, ar: 0, af: 0 };
 const vfxStats = { fire: 0, ice: 0, tornado: 0, lightning: 0, flash: 0, lights: 0, shake: 0, kick: 0, fovPunch: 0, roll: 0, drawCalls: 0, triggers: { fire: 0, ice: 0, tornado: 0, lightning: 0, flash: 0, kick: 0 } };
 
@@ -1329,14 +1332,22 @@ function flashAt(x, y, r, color, power = 1) {
   const i = flashCursor; flashCursor = (flashCursor + 1) % FLASHES;
   flash.x[i] = x; flash.y[i] = y; flash.r[i] = r; flash.max[i] = flash.life[i] = 0.14; flash.col[i].copy(color);
   vfxStats.triggers.flash++;
-  lightAt(x, y, color, power);
+  floorFlashAt(x, y, color, power);
 }
-function lightAt(x, y, color, power = 1) {
-  let i = lightCursor; lightCursor = (lightCursor + 1) % LIGHTS;
-  const L = arenaLights[i];
-  if (!L) return;
-  L.color.copy(color); L.position.set(x, 1.6, -y);
-  lightPow[i] = (DARK ? 110 : 55) * power; lightMax[i] = lightLife[i] = 0.24;
+function floorFlashAt(x, y, color, power = 1) {
+  const i = decalCursor; decalCursor = (decalCursor + 1) % DECALS;
+  const m = decals[i];
+  if (!m) return;
+  m.material.color.copy(color); m.position.set(x, 0.045, -y);
+  decalSize[i] = clamp(4 + 4.5 * power, 5, 10); decalPow[i] = Math.min(1, 0.4 + 0.6 * power); decalLife[i] = DECAL_TIME;
+}
+function flashTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  for (const [at, a] of [[0, 1], [0.18, 0.85], [0.45, 0.4], [0.75, 0.12], [1, 0]]) grad.addColorStop(at, `rgba(255,255,255,${a})`);
+  g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 // a camera punch: kicked away from where the blast happened, a roll, and the lens pulled in
 function kick(x, y, amt, fov = 0) {
@@ -1380,11 +1391,17 @@ function buildElements() {
     scene.add(m);
   }
   renderer.info.autoReset = false;                     // counted over every pass of a frame, read by vfxStats
-  for (let i = 0; i < LIGHTS; i++) { const L = new THREE.PointLight(PALETTE.orange, 0, 14, 1.5); L.position.set(0, -50, 0); scene.add(L); arenaLights.push(L); }
+  const flashTex = flashTexture(), quad = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  for (let i = 0; i < DECALS; i++) {
+    const m = new THREE.Mesh(quad, new THREE.MeshBasicMaterial({ map: flashTex, transparent: true, depthWrite: false, blending: blend }));
+    m.visible = false; scene.add(m); decals.push(m);
+  }
 }
 
 function drawElements(dt, t) {
   const playing = state === 'playing';
+  frameAvg += (dt - frameAvg) * 0.08;
+  spawnKeep = frameAvg > 0.015 && pActive > 1200 ? 0.7 : 1;
   // fire plumes: white-hot core, flame tongues licking upward, embers spiralling off the top
   let fires = 0;
   for (let i = 0; i < FIRES; i++) {
@@ -1392,15 +1409,16 @@ function drawElements(dt, t) {
     plume.life[i] -= dt; fires++;
     const f = plume.life[i] / plume.max[i], k = plume.k[i], x = plume.x[i], z = -plume.y[i], n = Math.ceil(4 * k * f);
     for (let q = 0; q < n; q++) {
+      if (Math.random() > spawnKeep) continue;
       const a = Math.random() * 6.28, r = Math.random() * 0.55 * k;
       emitP(x + Math.cos(a) * r, 0.15, z + Math.sin(a) * r, -Math.cos(a) * 0.6, 2.5 + Math.random() * 3 * k, -Math.sin(a) * 0.6, q % 3 === 0 ? FX.core : q % 3 === 1 ? FX.flame : FX.explode, (0.55 + Math.random() * 0.4) * k, 0.45 + Math.random() * 0.3, 5, 2.2);
     }
-    if (Math.random() < 0.8) emitP(x + rr(0.5 * k), 0.8 + Math.random(), z + rr(0.5 * k), rr(2), 3 + Math.random() * 3, rr(2), FX.ember, 0.14, 1 + Math.random() * 0.6, 1.5, 0.8);
+    if (Math.random() < 0.8 * spawnKeep) emitP(x + rr(0.5 * k), 0.8 + Math.random(), z + rr(0.5 * k), rr(2), 3 + Math.random() * 3, rr(2), FX.ember, 0.14, 1 + Math.random() * 0.6, 1.5, 0.8);
   }
   // frost crystals tumble and glitter while time is frozen
   const frozen = playing && world.slowT > 0;
   frostAmt = THREE.MathUtils.damp(frostAmt, frozen ? 1 : 0, frozen ? 6 : 3, dt);
-  frostMesh.count = frostAmt > 0.02 ? FROST : 0;
+  frostMesh.count = frozen || frostAmt > 0.02 ? FROST : 0;   // on screen for the whole freeze, then fading out
   if (frostMesh.count) {
     for (let i = 0; i < FROST; i++) {
       const j = i * 3, s = frost.size[i] * frostAmt * (0.85 + 0.25 * Math.sin(t * 7 + frost.ph[i]));
@@ -1433,6 +1451,7 @@ function drawElements(dt, t) {
       ti++;
     }
     if (playing || i === 0) for (let q = 0; q < 2; q++) {
+      if (Math.random() > spawnKeep) continue;
       const h = Math.random(), a = Math.random() * 6.28, rad = (0.2 + 1.4 * h * h) * s;
       emitP(twist.x[i] + Math.cos(a) * rad, 0.1 + h * 3.2 * s, -twist.y[i] + Math.sin(a) * rad, -Math.sin(a) * 5 * s, 2.5, Math.cos(a) * 5 * s, q ? twist.col[i] : FX.core, 0.2, 0.4, 2, 1);
     }
@@ -1454,12 +1473,17 @@ function drawElements(dt, t) {
   }
   flashMesh.count = fl;
   if (fl) { flashMesh.instanceMatrix.needsUpdate = true; flashMesh.instanceColor.needsUpdate = true; }
-  // arena lights: a violent flash that lights the floor, walls and bricks, then falls away
+  // floor flashes: a pool of colour that slaps onto the floor, spreads and falls away
   let lit = 0;
-  for (let i = 0; i < LIGHTS; i++) {
-    const L = arenaLights[i];
-    if (lightLife[i] > 0) { lightLife[i] -= dt; lit++; const f = Math.max(0, lightLife[i] / lightMax[i]); L.intensity = lightPow[i] * f * f; }
-    else if (L.intensity) L.intensity = 0;
+  for (let i = 0; i < DECALS; i++) {
+    const m = decals[i];
+    if (decalLife[i] > 0) decalLife[i] -= dt;
+    m.visible = decalLife[i] > 0;
+    if (!m.visible) continue;
+    lit++;
+    const f = decalLife[i] / DECAL_TIME, w = decalSize[i] * (1.15 - 0.45 * f * f);
+    m.scale.set(w, 1, w);
+    m.material.opacity = decalPow[i] * (DARK ? 1 : 0.6) * f * (0.85 + 0.15 * Math.cos(f * 18));
   }
   Object.assign(vfxStats, { fire: fires, ice: frostMesh.count, tornado: tw, flash: fl, lights: lit });
 }
@@ -1501,7 +1525,7 @@ function elementalEvent(type, data) {
   } else if (type === 'warp') {
     const pc = FX.portalPair[(data.pair ?? 0) % 2];
     twisterAt(data.x0, data.y0, 0.45, 0.5, pc); twisterAt(data.x1, data.y1, 0.45, 0.5, pc);
-    boltAt(data.x0, data.y0, data.x1, data.y1, FX.core, 0.25); lightAt(data.x1, data.y1, pc, 0.6);
+    boltAt(data.x0, data.y0, data.x1, data.y1, FX.core, 0.25); floorFlashAt(data.x1, data.y1, pc, 0.6);
   } else if (type === 'phase2') {
     flashAt(data.boss.x, data.boss.y, 3, FX.orb, 1.3); kick(data.boss.x, data.boss.y, 0.6, 3); twisterAt(data.boss.x, data.boss.y, 1.2, 1.4, FX.orb);
   } else if (type === 'zap') {
@@ -1565,11 +1589,11 @@ const VFX = {
     ringAt(ball.x, ball.y, 0.4, 2.4, 0.3, FX.pw.B, 0.4);
     boltAt(ball.x, ball.y, target.x, target.y, FX.pw.B);
     burst(ball.x, ball.y, 0.4, 22, FX.pw.B, 7, 0.45, 0.26);
-    sound(880, 0.25, 'sine', 110, 0.14); twisterAt(ball.x, ball.y, 0.9, 1.3, FX.pw.B); lightAt(ball.x, ball.y, FX.pw.B, 0.8); kick(ball.x, ball.y, 0.3, 1.5);
+    sound(880, 0.25, 'sine', 110, 0.14); twisterAt(ball.x, ball.y, 0.9, 1.3, FX.pw.B); floorFlashAt(ball.x, ball.y, FX.pw.B, 0.8); kick(ball.x, ball.y, 0.3, 1.5);
   },
   sink() {
     const y = -ARENA_HALF_H + 1.2;
-    twisterAt(0, y, 1.3, 1.6, FX.pw.V); ringAt(0, y, 0.1, 5, 0.3, FX.pw.V, 0.8); lightAt(0, y, FX.pw.V, 0.8); kick(0, y, 0.25, 1);
+    twisterAt(0, y, 1.3, 1.6, FX.pw.V); ringAt(0, y, 0.1, 5, 0.3, FX.pw.V, 0.8); floorFlashAt(0, y, FX.pw.V, 0.8); kick(0, y, 0.25, 1);
   },
   storm({ x, y, hits }) {
     for (const o of hits) {
@@ -1577,7 +1601,7 @@ const VFX = {
       burst(o.x, o.y, 0.45, 14, FX.pw.Z, 6, 0.35, 0.22); ringAt(o.x, o.y, 0.4, 0.2, 1.3, FX.pw.Z, 0.3);
     }
     burst(x, y, 0.5, 24, FX.pw.Z, 6, 0.4, 0.24, 5); flashAt(x, y, 1.2, FX.pw.Z, 1);
-    if (hits[0]) lightAt(hits[0].x, hits[0].y, FX.pw.Z, 1.2);
+    if (hits[0]) floorFlashAt(hits[0].x, hits[0].y, FX.pw.Z, 1.2);
     noise(0.25, 0.25, 5000); sound(2600, 0.3, 'sawtooth', 200, 0.1); kick(x, y, 0.5, 2.5); hitStop = Math.max(hitStop, 0.03);
   },
   chrono() {
@@ -1618,7 +1642,7 @@ const VFX = {
   stageClear() {
     chord(523); setTimeout(() => chord(784), 160); fireworks(7);
     twisterAt(0, 0, 1.5, 2, FX.pw.F); ringAt(0, 0, 0.1, 0.5, 16, FX.pw.F, 1.2); ringAt(0, 0, 0.3, 0.5, 11, FX.core, 0.9);
-    lightAt(0, 0, FX.pw.F, 1.2); kick(0, -ARENA_HALF_H, 0.4, 2.5);
+    floorFlashAt(0, 0, FX.pw.F, 1.2); kick(0, -ARENA_HALF_H, 0.4, 2.5);
   },
 };
 function vfx(name, data = {}) { VFX[name]?.(data); hooks.vfx(name, data); }
@@ -2121,6 +2145,8 @@ function instPool(geo, mat, n) {
   const m = new THREE.InstancedMesh(geo, mat, n);
   m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.frustumCulled = false; scene.add(m); return m;
 }
+// re-upload a refilled pool only if it holds something now or did last frame
+function uploadPool(...pools) { for (const m of pools) { if (m.count || m._had) m.instanceMatrix.needsUpdate = true; m._had = m.count; } }
 function putInst(m, x, y, z, s = 1) {
   _dummy.position.set(x, y, z); _dummy.rotation.set(0, 0, 0); _dummy.scale.setScalar(s); _dummy.updateMatrix();
   m.setMatrixAt(m.count++, _dummy.matrix);
@@ -2380,8 +2406,8 @@ function build() {
   const pMat = new THREE.ShaderMaterial({
     uniforms: pUniforms, transparent: true, depthWrite: false,
     blending: DARK ? THREE.AdditiveBlending : THREE.NormalBlending,
-    vertexShader: `attribute vec3 pcolor; attribute float psize; attribute float palpha; uniform float uScale; varying vec3 vC; varying float vA;
-      void main() { vC = pcolor; vA = palpha; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = psize * uScale / -mv.z; gl_Position = projectionMatrix * mv; }`,
+    vertexShader: `attribute vec3 pcolor; attribute float psize; attribute float palpha; uniform float uScale; uniform float uMaxSize; varying vec3 vC; varying float vA;
+      void main() { vC = pcolor; vA = palpha; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = min(psize * uScale / -mv.z, uMaxSize); gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `varying vec3 vC; varying float vA;
       void main() { float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard;
         float r = 1.0 - d * 2.0, core = pow(r, 5.0);
@@ -2613,6 +2639,7 @@ function resized() {
   if (renderer.getPixelRatio() !== pixelRatio()) { renderer.setPixelRatio(pixelRatio()); composer?.setPixelRatio(pixelRatio()); }
   fitCamera(ARENA_HALF_W * 2 + 1.6, ARENA_HALF_H * 2 + 1.4, { tilt: 1.26, target: [0, 0, -0.2], margin: 0.97 });
   pUniforms.uScale.value = innerHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * Math.PI / 360));
+  pUniforms.uMaxSize.value = clamp(32 * renderer.getPixelRatio(), 34, 44);
   composer?.setSize(innerWidth, innerHeight);
   placeWings();
 }
@@ -3005,7 +3032,7 @@ function draw(dt) {
       if (world.slowT > 0 && frameNo % 6 === 0) ringAt(b.x, b.y, 0.3, 0.9, 0.3, FX.pw.S, 0.35);
     }
   });
-  ballInst.instanceMatrix.needsUpdate = haloInst.instanceMatrix.needsUpdate = true;
+  uploadPool(ballInst, haloInst);
   // catch aim: dotted line along the launch direction, a pure function of where the ball sits (no time term)
   const docked = world.balls.find(b => b.docked);
   aimInst.count = 0;
@@ -3013,7 +3040,7 @@ function draw(dt) {
     const a = launchAngle(world, docked);
     for (let i = 0; i < 10; i++) { const d = 0.7 + i * 0.55; putInst(aimInst, docked.x + Math.sin(a) * d, BALL_RADIUS, -(docked.y + Math.cos(a) * d), 1 - i * 0.06); }
   }
-  aimInst.instanceMatrix.needsUpdate = true;
+  uploadPool(aimInst);
 
   for (const br of world.bricks) {
     if (br.type !== 'boss' || !br.alive) continue;
@@ -3059,14 +3086,14 @@ function draw(dt) {
     if (playing) { emitP(m.x, 0.5, -m.y, -m.vx * 0.1 + rr(0.5), rr(0.4), m.vy * 0.1 + rr(0.5), m.fin ? FX.pw.F : FX.pw.H, 0.26, 0.3, 0, 2); emitP(m.x, 0.5, -m.y, rr(0.3), 0.4, rr(0.3), FX.dust, 0.3, 0.5, 0, 1); }
   }
   _dummy.position.set(0, 0, 0); _dummy.rotation.set(0, 0, 0); _dummy.scale.setScalar(1);
-  pelletInst.instanceMatrix.needsUpdate = missileInst.instanceMatrix.needsUpdate = true;
+  uploadPool(pelletInst, missileInst);
   if (wellMesh.visible) wellMesh.children.forEach((m, i) => { m.rotation.y = t * (2.4 - i * 0.7) * (i % 2 ? -1 : 1); });
   for (const o of world.orbs) {
     if (!o.alive) continue;
     putInst(orbInst, o.x, 0.45, -o.y, 1 + 0.2 * Math.sin(t * 14));
     if (playing && Math.random() < 0.7) emitP(o.x, 0.45, -o.y, rr(0.4), rr(0.4), -o.vy * 0.1, FX.orb, 0.22, 0.3, 0, 1);
   }
-  laserInst.instanceMatrix.needsUpdate = orbInst.instanceMatrix.needsUpdate = true;
+  uploadPool(laserInst, orbInst);
   barrierMeshes.forEach((m, i) => { m.visible = i < world.barrier; m.material.opacity = 0.6 + 0.3 * Math.sin(t * 6 + i); });
 
   drawEffects(dt);
