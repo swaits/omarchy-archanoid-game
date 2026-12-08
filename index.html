@@ -68,6 +68,7 @@
   .act span { white-space: nowrap; overflow: hidden; letter-spacing: 1px; font-size: 12px; }
   .act kbd { min-width: 18px; padding: 0 3px; opacity: 0.7; }
   .act u { grid-column: 1 / 4; height: 3px; }
+  .act s { will-change: transform; }
   #act-l, #act-m, #act-r { --pc: var(--accent); border-radius: 6px; }
   svg.mouse.m .wheel { fill: color-mix(in srgb, var(--pc, var(--accent)) 60%, var(--foreground)); }
   .act.on svg.mouse.m .wheel { fill: var(--pc); stroke: var(--pc); stroke-width: 2; }
@@ -3116,7 +3117,7 @@ function update(dt) {
     if (launchLockT <= 0 && (wasPressed('action') || (wasClicked(0) && lastDownType !== 'touch') || tapLaunch)) { launchDocked(); dockTimer = 0; tapLaunch = false; sound(330, 0.08, 'square', 660, 0.1); }
     else if (launchLockT > 0) tapLaunch = false;
   } else if (weapon) {
-    weaponCd -= dt;
+    weaponCd = Math.max(0, weaponCd - dt);
     if (weaponCd <= 0 && (isHeld('action') || mouseHeld || _auto)) tryFireWeapon();
   }
 
@@ -3527,16 +3528,16 @@ function setAct(id, on, hot, text, bar, color) {
 // One row per mouse button. A row is dim and blank until its slot holds something the button can do right now.
 function drawActions(dt) {
   lmbFlash = Math.max(0, lmbFlash - dt); rightFlash = Math.max(0, rightFlash - dt); midFlash = Math.max(0, midFlash - dt);
-  const docked = world.balls.some(b => b.docked), q = v => Math.round(clamp(v, 0, 1) * 10) / 10;
-  if (docked) setAct('act-l', true, false, 'LAUNCH', 1, FX.paddle);
-  else if (weapon) setAct('act-l', true, lmbFlash > 0, `${PW_NAME[weapon]} ×${weaponTier}`, 1, FX.pw[weapon]);
-  else setAct('act-l', false, false, '—', 0, FX.paddle);
-  const slot = (id, pow, cd, max, flash) => {
-    if (!pow) setAct(id, false, false, '—', 0, FX.paddle);
-    else if (flash > 0) setAct(id, true, true, `${PW_NAME[pow]}!`, q(1 - cd / max), FX.pw[pow]);
-    else if (cd > 0) setAct(id, false, false, `${PW_NAME[pow]} ${Math.ceil(cd)}s`, q(1 - cd / max), FX.pw[pow]);
-    else setAct(id, true, false, PW_NAME[pow], 1, FX.pw[pow]);
+  const docked = world.balls.some(b => b.docked), q = v => Math.round(clamp(v, 0, 1) * 10000) / 10000;
+  const slot = (id, pow, cd, max, flash, tier = 0) => {
+    if (!pow) { setAct(id, false, false, '—', 0, FX.paddle); return; }
+    const name = tier ? `${PW_NAME[pow]} ×${tier}` : PW_NAME[pow];
+    if (flash > 0) setAct(id, true, true, `${name}!`, q(1 - cd / max), FX.pw[pow]);
+    else if (cd > 0) setAct(id, false, false, `${name} ${Math.ceil(cd)}s`, q(1 - cd / max), FX.pw[pow]);
+    else setAct(id, true, false, name, 1, FX.pw[pow]);
   };
+  if (docked) setAct('act-l', true, false, 'LAUNCH', 1, FX.paddle);
+  else slot('act-l', weapon, Math.max(0, weaponCd), WEAPON_CD[weapon]?.[weaponTier] ?? 1, lmbFlash, weaponTier);
   slot('act-m', midPow, midCd, MID_CD[midPow], midFlash);
   slot('act-r', rightPow, rightCd, RIGHT_CD[rightPow], rightFlash);
 }

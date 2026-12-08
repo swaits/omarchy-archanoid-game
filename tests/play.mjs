@@ -1310,6 +1310,103 @@ try {
   await evaluate(`window.dispatchEvent(new Event('resize'))`);
   await sleep(100);
 
+  // ---------- 27. HUD cooldown indicator for LMB & smooth scaleX() animation ----------
+  section('27. HUD cooldown indicator for LMB & smooth scaleX() across LMB/MMB/RMB');
+  await freshRound(44);
+  const barCss = await evaluate(`(() => {
+    return ['act-l', 'act-m', 'act-r'].map(id => {
+      const s = document.getElementById(id).querySelector('s');
+      const cs = getComputedStyle(s);
+      return { id, origin: cs.transformOrigin, willChange: cs.willChange, transitionDur: cs.transitionDuration };
+    });
+  })()`);
+  check('all 3 cooldown bars use transform-origin: left, will-change: transform, and 0s CSS transition',
+    barCss.every(b => b.origin.startsWith('0px') && b.willChange === 'transform' && b.transitionDur === '0s'),
+    JSON.stringify(barCss));
+
+  for (const [code, label, cd] of [['L', 'TWIN LASER', 1.25], ['H', 'HOMING MISSILES', 1.90], ['K', 'SCATTER CANNON', 2.5]]) {
+    await freshRound(45 + code.charCodeAt(0));
+    const readyPre = await evaluate(`new Promise(resolve => {
+      const a = window.__ARCHANOID__, t = window.__t;
+      t.launch(); t.give('${code}', '${code}');
+      requestAnimationFrame(() => {
+        const el = document.getElementById('act-l'), s = el.querySelector('s');
+        const bar = new DOMMatrix(getComputedStyle(s).transform).a;
+        resolve({ on: el.classList.contains('on'), text: el.querySelector('span').textContent, bar, slot: a.slots.left });
+      });
+    })`, { awaitPromise: true });
+    check(`LMB ${code} ×2 ready state shows active slot, tier, and 1.0 bar fill`,
+      readyPre.on === true && readyPre.text === `${label} ×2` && Math.abs(readyPre.bar - 1) < 1e-4 && readyPre.slot.ready === true,
+      JSON.stringify(readyPre));
+
+    const fired = await evaluate(`new Promise(resolve => {
+      const a = window.__ARCHANOID__;
+      const ok = a.fireTestWeaponCycle();
+      requestAnimationFrame(() => {
+        const el = document.getElementById('act-l'), s = el.querySelector('s');
+        const bar = new DOMMatrix(getComputedStyle(s).transform).a;
+        resolve({ ok, on: el.classList.contains('on'), hot: el.classList.contains('hot'), text: el.querySelector('span').textContent, bar, slot: a.slots.left });
+      });
+    })`, { awaitPromise: true });
+    check(`LMB ${code} firing immediately resets bar near 0 and starts cooldown`,
+      fired.ok === true && fired.slot.ready === false && fired.slot.cooldown > 0 && fired.bar >= 0 && fired.bar < 0.08 && fired.text.includes('×2'),
+      JSON.stringify(fired));
+
+    await sleep(170); // let lmbFlash (0.12s) expire while cooldown continues
+    const cooling = await evaluate(`(() => {
+      const a = window.__ARCHANOID__, el = document.getElementById('act-l'), s = el.querySelector('s');
+      return { on: el.classList.contains('on'), hot: el.classList.contains('hot'), text: el.querySelector('span').textContent, bar: new DOMMatrix(getComputedStyle(s).transform).a, slot: a.slots.left };
+    })()`);
+    check(`LMB ${code} enters cooling state (dimmed, tier preserved, rising bar)`,
+      cooling.on === false && cooling.hot === false && cooling.text.includes('×2') && cooling.bar > fired.bar && cooling.bar < 0.9 && cooling.slot.ready === false,
+      JSON.stringify(cooling));
+
+    const recovered = await evaluate(`new Promise(resolve => {
+      const a = window.__ARCHANOID__, t = window.__t;
+      t.step(${cd});
+      requestAnimationFrame(() => {
+        const el = document.getElementById('act-l'), s = el.querySelector('s');
+        const bar = new DOMMatrix(getComputedStyle(s).transform).a;
+        resolve({ on: el.classList.contains('on'), hot: el.classList.contains('hot'), text: el.querySelector('span').textContent, bar, slot: a.slots.left });
+      });
+    })`, { awaitPromise: true });
+    check(`LMB ${code} returns to ready state (active, tier preserved, 1.0 bar) after cooldown`,
+      recovered.on === true && recovered.hot === false && recovered.text === `${label} ×2` && Math.abs(recovered.bar - 1) < 1e-4 && recovered.slot.ready === true,
+      JSON.stringify(recovered));
+  }
+
+  await freshRound(49);
+  const smooth = await evaluate(`new Promise(resolve => {
+    const a = window.__ARCHANOID__, t = window.__t;
+    t.launch();
+    t.give('K', 'S', 'W');
+    const fired = { l: a.fireTestWeaponCycle(), m: a.fireMiddlePower(), r: a.fireRightPower() };
+    const bars = {
+      l: document.getElementById('act-l').querySelector('s'),
+      m: document.getElementById('act-m').querySelector('s'),
+      r: document.getElementById('act-r').querySelector('s'),
+    };
+    const samples = { l: [], m: [], r: [] };
+    let n = 0;
+    const tick = () => {
+      for (const k of ['l', 'm', 'r']) samples[k].push(+new DOMMatrix(getComputedStyle(bars[k]).transform).a.toFixed(6));
+      if (++n < 14) requestAnimationFrame(tick);
+      else resolve({ fired, samples });
+    };
+    requestAnimationFrame(tick);
+  })`, { awaitPromise: true });
+  for (const [slotKey, name, maxDeltaLimit] of [['l', 'LMB (Scatter Cannon 2.9s)', 0.04], ['m', 'MMB (Chrono Freeze 15s)', 0.01], ['r', 'RMB (Meteor Sawblade 15s)', 0.01]]) {
+    const vals = smooth.samples[slotKey];
+    const deltas = vals.slice(1).map((v, i) => +(v - vals[i]).toFixed(6));
+    const monotonic = deltas.every(d => d > 0);
+    const maxDelta = Math.max(...deltas), minDelta = Math.min(...deltas);
+    const distinct = new Set(vals).size;
+    check(`${name} cooldown bar animates monotonically & smoothly per frame (14 rAF frames)`,
+      smooth.fired[slotKey] === true && vals[0] < 0.05 && monotonic && maxDelta <= maxDeltaLimit && distinct === vals.length,
+      `distinct=${distinct}/${vals.length} range=${vals[0]}..${vals[vals.length - 1]} minDelta=${minDelta} maxDelta=${maxDelta}`);
+  }
+  console.log(`  REACH measured: LMB/MMB/RMB 14-frame rAF scaleX smoothness OK (${['l', 'm', 'r'].map(k => `${k}:maxΔ=${Math.max(...smooth.samples[k].slice(1).map((v, i) => +(v - smooth.samples[k][i]).toFixed(5)))}`).join(' ')})`);
+
   // ---------- 9. reach: 50 seeded runs ----------
   section('9. Reach: 50 seeded deterministic runs (#seed=1..50)');
   const errBeforeReach = consoleErrors.length + pageErrors.length;
