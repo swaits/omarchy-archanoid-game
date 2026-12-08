@@ -2407,7 +2407,7 @@ function uploadPool(...pools) { for (const m of pools) { if (m.count || m._had) 
 function putInst(m, x, y, z, s = 1) {
   _dummy.position.set(x, y, z); _dummy.rotation.set(0, 0, 0); _dummy.scale.setScalar(s); _dummy.updateMatrix();
   m.setMatrixAt(m.count++, _dummy.matrix);
-  _dummy.position.set(0, 0, 0); _dummy.scale.setScalar(1);
+  _dummy.position.set(0, 0, 0); _dummy.rotation.set(0, 0, 0); _dummy.scale.setScalar(1);
 }
 let floorMat, wingMeshes = [], turretMeshes = [], podMeshes = [], coreStrip, capsuleMats = {}, barrierMeshes = [];
 let portalMeshes = [], bumperMeshes = [], railMeshes = [], bossGroup, bossCore, bossRings = [], bossTwin, brickTex = {};
@@ -2464,8 +2464,8 @@ function build() {
   // the frame is three instanced draws: wall bodies, caps and ribs, glowing rims
   const box = new THREE.BoxGeometry(1, 1, 1), boxes = (mat, list) => {
     const m = new THREE.InstancedMesh(box, mat, list.length);
-    list.forEach(([x, y, z, sx, sy, sz], i) => { _dummy.position.set(x, y, z); _dummy.scale.set(sx, sy, sz); _dummy.updateMatrix(); m.setMatrixAt(i, _dummy.matrix); });
-    _dummy.position.set(0, 0, 0); _dummy.scale.set(1, 1, 1);
+    list.forEach(([x, y, z, sx, sy, sz], i) => { _dummy.position.set(x, y, z); _dummy.rotation.set(0, 0, 0); _dummy.scale.set(sx, sy, sz); _dummy.updateMatrix(); m.setMatrixAt(i, _dummy.matrix); });
+    _dummy.position.set(0, 0, 0); _dummy.rotation.set(0, 0, 0); _dummy.scale.set(1, 1, 1);
     m.matrixAutoUpdate = false; scene.add(m); return m;
   };
   const walls = [[0, 0.35, -(H + 0.25), W * 2 + 1, 0.7, 0.5]], caps = [[0, 0.77, -(H + 0.3), W * 2 + 1.4, 0.14, 0.7]], rims = [];
@@ -2694,7 +2694,7 @@ function build() {
 
   shardMesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.12, 0), new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.35, metalness: 0.3, emissive: '#ffffff', emissiveIntensity: 0.08 }), SHARDS);
   shardMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  _dummy.scale.setScalar(0); _dummy.updateMatrix();
+  _dummy.position.set(0, 0, 0); _dummy.rotation.set(0, 0, 0); _dummy.scale.setScalar(0); _dummy.updateMatrix();
   for (let i = 0; i < SHARDS; i++) { shardMesh.setMatrixAt(i, _dummy.matrix); shardMesh.setColorAt(i, _c.set(PALETTE.foreground)); }
   shardMesh.castShadow = false;
   shardMesh.frustumCulled = false;
@@ -3085,7 +3085,7 @@ function drawEffects(dt) {
     if (shard.life[i] <= 0) continue;
     shard.life[i] -= dt;
     const j = i * 3;
-    if (shard.life[i] <= 0) { _dummy.scale.setScalar(0); _dummy.updateMatrix(); shardMesh.setMatrixAt(i, _dummy.matrix); continue; }
+    if (shard.life[i] <= 0) { _dummy.position.set(0, 0, 0); _dummy.rotation.set(0, 0, 0); _dummy.scale.setScalar(0); _dummy.updateMatrix(); shardMesh.setMatrixAt(i, _dummy.matrix); continue; }
     shardActive++;
     shard.vel[j + 1] -= 14 * dt;
     for (let a = 0; a < 3; a++) { shard.pos[j + a] += shard.vel[j + a] * dt; shard.rot[j + a] += shard.spin[j + a] * dt; }
@@ -3108,7 +3108,7 @@ function drawEffects(dt) {
   for (let i = 0; i < RINGS; i++) {
     if (ring.life[i] <= 0) continue;
     ring.life[i] -= dt;
-    if (ring.life[i] <= 0) { _dummy.scale.setScalar(0); _dummy.rotation.set(0, 0, 0); _dummy.updateMatrix(); ringMesh.setMatrixAt(i, _dummy.matrix); continue; }
+    if (ring.life[i] <= 0) { _dummy.position.set(0, 0, 0); _dummy.rotation.set(0, 0, 0); _dummy.scale.setScalar(0); _dummy.updateMatrix(); ringMesh.setMatrixAt(i, _dummy.matrix); continue; }
     ringActive++;
     const f = ring.life[i] / ring.max[i], r = ring.r1[i] + (ring.r0[i] - ring.r1[i]) * f * f;
     _dummy.position.set(ring.x[i], ring.y[i], ring.z[i]);
@@ -3204,11 +3204,12 @@ function drawBricks(dt, t) {
     if (sig !== br._m) {
       br._m = sig;
       _dummy.position.set(br.x, 0.25, -br.y);
+      _dummy.rotation.set(0, 0, 0);
       _dummy.scale.set(br.hw * 2 / BRICK_W * (1 + f * 0.08), 1 + f * 0.3, br.hh * 2 / BRICK_H * (1 + f * 0.08));
       _dummy.updateMatrix(); m.setMatrixAt(br._i, _dummy.matrix); m._dm = true;
     }
   }
-  _dummy.position.set(0, 0, 0); _dummy.scale.set(1, 1, 1);
+  _dummy.position.set(0, 0, 0); _dummy.rotation.set(0, 0, 0); _dummy.scale.set(1, 1, 1);
   for (const m of brickMeshes) {
     if (m._dm) { m.instanceMatrix.needsUpdate = true; m._dm = false; }
     if (m._dg) { m.geometry.attributes.aGlow.needsUpdate = true; m._dg = false; }
@@ -3540,6 +3541,17 @@ window.__ARCHANOID__ = Object.freeze({
   get stalledT() { return stalledT; },
   get missiles() { return missiles.filter(m => m.alive).map(({ x, y, fin }) => ({ x, y, finisher: fin })); },
   get bricks() { return world.bricks.filter(b => b.alive).map(({ type, x, y, hits, ghost, brittle }) => ({ type, x, y, hits, ghost, brittle })); },
+  // Read-only: the live 16-float instance matrix of every drawn brick (column-major, like Matrix4.elements),
+  // so a test can prove brick instances carry pure translation+scale and never a leaked rotation.
+  get brickMatrices() {
+    const out = [];
+    for (const br of world.bricks) {
+      if (br.type === 'boss' || !br.alive || !br.mesh) continue;
+      const o = br._i * 16;
+      out.push({ type: br.type, i: br._i, x: br.x, y: br.y, m: Array.from(br.mesh.instanceMatrix.array.slice(o, o + 16)) });
+    }
+    return out;
+  },
   fireRightPower() { return fireRight(); },
   fireMiddlePower() { return fireMid(); },
   // Test helpers. keepBricks leaves only n breakable bricks; autopilot plays one stage off-screen with a simple paddle AI.
