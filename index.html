@@ -31,7 +31,7 @@
   #stage { font-size: 12px; letter-spacing: 1px; overflow: hidden; text-overflow: ellipsis; }
   #pips { letter-spacing: 1px; color: var(--cyan); font-size: 13px; }
   #mode.hot { color: var(--yellow); }
-  #combo { font-size: 12px; }
+  #combo { font-size: 11px; letter-spacing: 0.5px; }
   #bosshp u, .pill u, .act u { display: block; flex: 1; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--pc, var(--red)) 22%, transparent); overflow: hidden; text-decoration: none; }
   #bosshp s, .pill s, .act s { display: block; height: 100%; width: 100%; background: var(--pc, var(--red)); transform-origin: left; text-decoration: none; }
   #powers { display: flex; flex-direction: column; gap: 4px; }
@@ -69,9 +69,10 @@
   .screen svg.mouse.m .wheel { fill: var(--green); stroke: var(--green); stroke-width: 2; }
   #score, #mode, #combo { display: inline-block; }
   #combo-meter { --pc: var(--cyan); box-sizing: border-box; height: 38px; margin-top: 2px; padding: 0 6px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--pc) 50%, transparent); }
+  #combo-meter .row { gap: 4px; }
   #combo-meter u { display: block; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--pc) 22%, transparent); overflow: hidden; text-decoration: none; }
   #combo-meter s { display: block; height: 100%; background: var(--pc); transform-origin: left; transform: scaleX(0); text-decoration: none; }
-  #combo-meter #mode { color: var(--pc); font-size: 16px; }
+  #combo-meter #mode { color: var(--pc); font-size: 13px; letter-spacing: 0.5px; }
   #combo-meter.t2 { --pc: var(--green); } #combo-meter.t3 { --pc: var(--orange); }
   #combo-meter.fever { --pc: var(--yellow); box-shadow: 0 0 14px color-mix(in srgb, var(--yellow) 60%, transparent); }
   #combo-meter.fever s { background: linear-gradient(90deg, var(--yellow), var(--orange), var(--magenta), var(--cyan), var(--yellow)); background-size: 200% 100%; animation: shimmer .6s linear infinite; }
@@ -79,7 +80,8 @@
   #banner.syn b, #banner.syn small { color: var(--yellow); }
   .pill.syn i { color: var(--pc); }
   body.narrow #combo-meter { height: 28px; padding: 0 4px; }
-  body.narrow #combo-meter #mode { font-size: 12px; }
+  body.narrow #combo { font-size: 10px; letter-spacing: 0; }
+  body.narrow #combo-meter #mode { font-size: 10px; letter-spacing: 0; }
   body.narrow #btn-key { grid-template-columns: 1fr 1fr 1fr !important; column-gap: 6px !important; }
   body.narrow .act span { font-size: 9px; letter-spacing: 0; }
   body.narrow .act kbd { display: none; }

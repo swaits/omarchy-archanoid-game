@@ -2,6 +2,22 @@
 
 Archanoid 2.0: a modern 3D Arkanoid for Omarchy Game Vibes with precision mouse and trackpad controls.
 
+![Archanoid gameplay](screenshot.png)
+
+## Install in Omarchy Game Vibes
+
+Copy `index.html` and `icon.svg` into `~/Games/vibes/archanoid/` as real files (Game Vibes skips symlinked folders):
+
+```bash
+git clone https://git.swaits.com/swaits/archanoid.git
+mkdir -p ~/Games/vibes/archanoid
+cp archanoid/index.html archanoid/icon.svg ~/Games/vibes/archanoid/
+```
+
+If you haven't opened Game Vibes yet, make sure `three.min.js` is in `~/Games/vibes/` (Game Vibes puts it there on first launch, or copy it once from `$OMARCHY_PATH/default/games/vibes/three.min.js`).
+
+Then open **Game Vibes** from the Omarchy app launcher (or run `omarchy games vibes launch archanoid`) and pick **Archanoid**. To update later, pull the repo and re-run the `cp` command.
+
 ## Controls
 
 - Mouse / trackpad — move the paddle (← → or A D as fallback)
@@ -40,9 +56,3 @@ Synergies:
 ## Test
 
 `prlimit --core=1:1 -- node tests/play.mjs` — headless Chromium, no installs; takes a few minutes.
-
-## Local Game Vibes
-
-Play from `~/Games/vibes/archanoid/` — it must hold real copies of `index.html` and `icon.svg`, not a symlink.
-
-Sync with `cp index.html icon.svg ~/Games/vibes/archanoid/` after edits.

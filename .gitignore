@@ -2,3 +2,4 @@ node_modules/
 .playwright-cli/
 scratch.html
 *.png
+!screenshot.png
