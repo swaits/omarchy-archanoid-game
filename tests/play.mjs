@@ -202,6 +202,50 @@ async function wheel(x, y, deltaX) {
   await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX, deltaY: 0 }, sessionId);
   await sleep(120);
 }
+async function mouseButton(x, y, button) {
+  const buttons = { left: 1, right: 2, middle: 4 }[button];
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button, buttons, clickCount: 1 }, sessionId);
+  await sleep(150);
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button, buttons: 0, clickCount: 1 }, sessionId);
+}
+// A seeded page (never writes campaign state), a started round, and in-page helpers as window.__t.
+// Anything done inside one evaluate() runs between two frames, so it is deterministic.
+async function freshRound(seed) {
+  await navigateFresh(`${baseUrl}#seed=${seed}`);
+  await gameReady();
+  await startRound();
+  const r = await canvasRect();
+  await mouseMove(r.left + r.width / 2, r.top + r.height / 2);
+  await sleep(150);
+  await evaluate(`(() => {
+    const a = window.__ARCHANOID__;
+    const t = window.__t = {
+      ev: [], surge: false,
+      count: (n, f = () => true) => t.ev.filter(e => e.n === n && f(e)).length,
+      step: s => a.autopilot(0, s, { keep: true, noPowers: true }),
+      // a new stage-1 board with the ball just launched
+      launch() { a.jumpToStage(1); t.step(0.05); t.ev.length = 0; },
+      give: (...codes) => codes.forEach(c => a.spawnTestPowerup(c)),
+      // run act(), then keep the peak of every live VFX counter over the next frames
+      sample: act => new Promise(done => {
+        const before = a.vfxStats.triggers, ret = act(), peak = {}, d = {};
+        let n = 0;
+        const f = () => {
+          for (const [k, v] of Object.entries(a.vfxStats)) if (typeof v === 'number') peak[k] = Math.max(peak[k] ?? 0, Math.abs(v));
+          if (++n < 12) return requestAnimationFrame(f);
+          for (const [k, v] of Object.entries(a.vfxStats.triggers)) d[k] = v - before[k];
+          done({ ret, d, peak });
+        };
+        requestAnimationFrame(f);
+      }),
+    };
+    a.hooks.vfx = (n, data) => {
+      t.ev.push({ n, byBall: !!data?.ball, phase: data?.phase });
+      if (n === 'barrier') queueMicrotask(() => { t.surge ||= a.popups.includes('FORTRESS SURGE!'); });
+    };
+  })()`);
+}
+const errorCount = () => consoleErrors.length + pageErrors.length;
 async function startRound() {
   const s = await evaluate(`window.__ARCHANOID__ && window.__ARCHANOID__.screen`);
   if (s === 'playing') return;
@@ -384,14 +428,195 @@ try {
     if (extra.okD) check('Shrink (D) hazard works', extra.okD === true, `D=${JSON.stringify(extra.ap?.D)}`);
     if (extra.okF) check('Frenzy (F) 2x score works', extra.multAfter === extra.multBefore * 2 && extra.ap?.F?.seconds > 0, `multiplier=${extra.multBefore}->${extra.multAfter} F=${JSON.stringify(extra.ap?.F)}`);
   } else console.log('  SKIP power-up stacking: spawnTestPowerup not present on core (expected; will activate when polish merges)');
+  check('stageCount === 20', caps.stageCount === 20, `stageCount=${caps.stageCount}`);
+  const stageNames = new Set(), portalStages = [];
   if (caps.jump === 'function' && caps.stageCount > 1) {
     for (let s = 1; s <= caps.stageCount; s++) {
       await evaluate(`window.__ARCHANOID__.jumpToStage(${s})`);
       await sleep(300);
       const st = await evaluate(`({bricks: window.__ARCHANOID__.bricksRemaining, balls: window.__ARCHANOID__.balls.length, screen: window.__ARCHANOID__.screen})`);
       check(`stage ${s} loads (bricks>0 or balls present)`, st.bricks > 0 || st.balls > 0, JSON.stringify(st));
+      const more = await evaluate(`(() => { const a = window.__ARCHANOID__; return { stage: a.stage, name: a.stageName, bricks: a.bricksRemaining, boss: a.boss, portals: a.portals }; })()`);
+      stageNames.add(more.name);
+      if (more.portals.length) portalStages.push({ s, portals: more.portals });
+      check(`stage ${s} is live (right index, bricks or boss, 0 errors)`, more.stage === s && (more.bricks > 0 || more.boss?.alive === true) && errorCount() === 0,
+        `${more.name}: bricks=${more.bricks}${more.boss ? ` boss=${more.boss.hits}hp/${more.boss.plates} plates` : ''} errors=${errorCount()}`);
+      if (s === 10 || s === 20) check(`stage ${s} has a live boss`, more.boss?.alive === true && more.boss.plates > 0, JSON.stringify(more.boss));
     }
   } else console.log(`  SKIP stage walk: jumpToStage=${caps.jump} stageCount=${caps.stageCount} (core has 1 stage; activates with polish)`);
+
+  // ---------- 10. color-matched portals ----------
+  section('10. Color-matched portals');
+  check('20 distinct stage names', stageNames.size === 20, `${stageNames.size}`);
+  check('portal stages include stage 5', portalStages.some(p => p.s === 5), portalStages.map(p => p.s).join(','));
+  const pairColor = {};
+  for (const { s, portals } of portalStages) {
+    const ids = portals.map(p => p.pair);
+    const stable = portals.every(p => /^#[0-9a-f]{6}/i.test(p.color) && (pairColor[p.pair % 2] ??= p.color) === p.color);
+    const distinct = new Set(portals.map(p => p.color)).size === portals.length;
+    check(`stage ${s} portals: one colour per pair, distinct across pairs`, new Set(ids).size === ids.length && stable && distinct, portals.map(p => `pair${p.pair}=${p.color}`).join(' '));
+  }
+  check('pair 0 colour !== pair 1 colour', !!pairColor[0] && !!pairColor[1] && pairColor[0] !== pairColor[1], JSON.stringify(pairColor));
+
+  // ---------- 11. earned 3-button slots ----------
+  section('11. Earned LMB/MMB/RMB superpower slots');
+  await freshRound(7);
+  const empty = await evaluate(`({ slots: window.__ARCHANOID__.slots, ap: window.__ARCHANOID__.activePowerups })`);
+  check('fresh run: all three slots empty', ['left', 'middle', 'right'].every(k => empty.slots[k].type === null && empty.slots[k].tier === 0) && !empty.ap.weapon && !empty.ap.right && !empty.ap.middle, JSON.stringify(empty.slots));
+  const unarmed = await evaluate(`(() => { const a = window.__ARCHANOID__; window.__t.launch(); return { docked: a.balls[0].docked, left: a.slots.left, r: a.fireRightPower(), m: a.fireMiddlePower(), shot: a.fireTestWeapon() }; })()`);
+  await sleep(150);
+  const blank = await evaluate(`(() => { const e = document.getElementById('act-l'); return { text: e.querySelector('span').textContent, on: e.classList.contains('on') }; })()`);
+  check('unarmed + flying: Left Click is blank', !unarmed.docked && unarmed.left.name === null && !unarmed.left.ready && blank.text === '—' && !blank.on, JSON.stringify({ left: unarmed.left, blank }));
+  check('unarmed: Right/Middle/weapon do nothing', unarmed.r === false && unarmed.m === false && unarmed.shot === 0, JSON.stringify(unarmed));
+  for (const [slot, codes] of [['left', ['L', 'H', 'K']], ['right', ['N', 'W', 'B']], ['middle', ['Z', 'S', 'A']]]) {
+    for (const code of codes) {
+      const got = await evaluate(`(() => { const a = window.__ARCHANOID__, others = s => JSON.stringify(['left', 'middle', 'right'].filter(k => k !== '${slot}').map(k => s[k].type));
+        const before = others(a.slots); window.__t.give('${code}'); const s = a.slots; return { s: s['${slot}'], untouched: others(s) === before }; })()`);
+      check(`catching ${code} fills the ${slot} slot only`, got.s.type === code && !!got.s.name && got.s.tier >= 1 && got.s.ready && got.untouched, JSON.stringify(got.s));
+    }
+  }
+  const rect11 = await canvasRect(), cx = rect11.left + rect11.width / 2, cy = rect11.top + rect11.height / 2;
+  for (const [code, min] of [['L', 2], ['H', 1], ['K', 5]]) {
+    await evaluate(`(() => { window.__t.launch(); window.__t.give('${code}'); })()`);
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cx, y: cy, button: 'left', buttons: 1, clickCount: 1 }, sessionId);
+    await sleep(120);
+    const n = await evaluate(`window.__ARCHANOID__.lasers.length + window.__ARCHANOID__.missiles.length`);
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cx, y: cy, button: 'left', buttons: 0, clickCount: 1 }, sessionId);
+    check(`real Left Click fires weapon ${code}`, n >= min, `projectiles=${n}`);
+  }
+  const powers = [['right', 'N', 3.5, 'nova'], ['right', 'W', 7, 'meteor'], ['right', 'B', 3.5, 'slam'], ['middle', 'Z', 5, 'storm'], ['middle', 'S', 7, 'chrono'], ['middle', 'A', 6, 'shieldUp']];
+  for (const [slot, code, cd, effect] of powers) {
+    const fire = slot === 'right' ? 'fireRightPower' : 'fireMiddlePower';
+    const p = await evaluate(`(() => { const a = window.__ARCHANOID__, t = window.__t; t.launch(); t.step(0.25); t.give('${code}'); t.ev.length = 0;
+      const hp = () => a.bricks.reduce((n, b) => n + (b.type === 'gold' || b.type === 'gate' ? 0 : b.hits), 0);
+      const hp0 = hp(), fired = a.${fire}(), hp1 = hp(), ap = a.activePowerups, again = a.${fire}(), first = a.slots['${slot}'];
+      const events = t.count('${effect}'); t.step(1); const later = a.slots['${slot}'].cooldown; t.step(${cd} - 0.9);
+      return { fired, again, events, first, later, end: a.slots['${slot}'], hp0, hp1, meteor: ap.W?.seconds ?? 0, chrono: ap.S?.seconds ?? 0, barrier: ap.A }; })()`);
+    const effectOk = { W: p.meteor > 0, Z: p.hp1 < p.hp0, S: p.chrono > 0, A: p.barrier >= 1 }[code] ?? true;
+    check(`${code} fires from ${slot} slot with its effect`, p.fired === true && p.events >= 1 && effectOk, `vfx ${effect}=${p.events} brick hp ${p.hp0}->${p.hp1}`);
+    check(`${code} recharges (${cd}s)`, p.again === false && !p.first.ready && Math.abs(p.first.cooldown - cd) < 0.01 && Math.abs(p.later - (cd - 1)) < 0.05 && p.end.ready,
+      `cooldown ${p.first.cooldown} -> ${p.later.toFixed(2)} -> ${p.end.cooldown}`);
+  }
+  for (const [button, slot, code, effect] of [['right', 'right', 'N', 'nova'], ['middle', 'middle', 'Z', 'storm']]) {
+    await evaluate(`(() => { window.__t.launch(); window.__t.give('${code}'); })()`);
+    await mouseButton(cx, cy, button);
+    const got = await evaluate(`({ cd: window.__ARCHANOID__.slots['${slot}'].cooldown, n: window.__t.count('${effect}'), screen: window.__ARCHANOID__.screen })`);
+    check(`real ${button} click fires ${code}`, got.cd > 0 && got.n >= 1 && got.screen === 'playing', JSON.stringify(got));
+  }
+  for (const [key, slot, code] of [['KeyX', 'right', 'N'], ['KeyC', 'middle', 'Z']]) {
+    await evaluate(`(() => { window.__t.launch(); window.__t.give('${code}'); })()`);
+    await press(key);
+    const got = await evaluate(`window.__ARCHANOID__.slots['${slot}'].cooldown`);
+    check(`${key} fallback fires ${code}`, got > 0, `cooldown=${got}`);
+  }
+  const dom = await evaluate(`(() => { const box = document.getElementById('actions'), icons = [...box.querySelectorAll('svg.mouse')];
+    return { text: box.textContent, body: document.body.innerText, icons: icons.map(i => i.getAttribute('class').split(' ')[1]), sized: icons.every(i => i.getBoundingClientRect().width > 0) }; })()`);
+  check('no LMB/RMB/MMB acronyms in #actions or page text', !/[LRM]MB/i.test(dom.text) && !/\b[LRM]MB\b/.test(dom.body), dom.text.replace(/\s+/g, ' ').trim());
+  check('#actions shows 3 SVG mouse diagrams (l, m, r)', dom.icons.join('') === 'lmr' && dom.sized, JSON.stringify(dom.icons));
+
+  // ---------- 12. synergies ----------
+  section('12. All 5 cross-power synergies');
+  const errBeforeSyn = errorCount();
+  await freshRound(8);
+  const syn = () => evaluate(`window.__ARCHANOID__.synergies`);
+  // ARC CANNON: laser hits (brick events with no ball) with and without the arc
+  const arc = await evaluate(`(() => { const a = window.__ARCHANOID__, t = window.__t;
+    const run = () => { t.launch(); a.fireTestWeapon(); t.step(0.7); return t.count('brick', e => !e.byBall); };
+    t.give('L'); const alone = a.synergies, plain = run(); t.give('Z'); const on = a.synergies; return { alone, on, plain, arced: run() }; })()`);
+  check('ARC CANNON (L+Z) registers', arc.alone.length === 0 && arc.on.includes('ARC CANNON'), JSON.stringify(arc.on));
+  check('ARC CANNON arcs to neighbours', arc.arced > arc.plain && arc.plain > 0, `laser brick hits ${arc.plain} -> ${arc.arced}`);
+  const inferno = await evaluate(`(() => { const a = window.__ARCHANOID__, t = window.__t;
+    const run = () => { t.launch(); a.fireTestWeapon(); t.step(2); return { hits: t.count('missileHit'), blasts: t.count('nova') }; };
+    t.give('H'); const alone = a.synergies, plain = run(); t.give('W'); const withW = a.synergies; t.give('N'); return { alone, withW, on: a.synergies, plain, hot: run() }; })()`);
+  check('INFERNO BARRAGE (H+N, H+W) registers', !inferno.alone.includes('INFERNO BARRAGE') && inferno.withW.includes('INFERNO BARRAGE') && inferno.on.includes('INFERNO BARRAGE'), JSON.stringify(inferno.on));
+  check('INFERNO BARRAGE missiles blast', inferno.plain.hits > 0 && inferno.plain.blasts === 0 && inferno.hot.blasts > 0, JSON.stringify({ plain: inferno.plain, hot: inferno.hot }));
+  const cluster = await evaluate(`(() => { const a = window.__ARCHANOID__, t = window.__t;
+    t.launch(); t.give('N'); const alone = a.synergies; t.give('M'); const on = a.synergies, balls = a.balls.length, s0 = a.score; t.ev.length = 0;
+    const fired = a.fireRightPower(); return { alone, on, balls, fired, gain: a.score - s0, novas: t.count('nova'), popup: a.popups.some(p => p.startsWith('CLUSTER NOVA! +')) }; })()`);
+  check('CLUSTER NOVA (multi-ball+N) registers', !cluster.alone.includes('CLUSTER NOVA') && cluster.balls >= 2 && cluster.on.includes('CLUSTER NOVA'), `balls=${cluster.balls} ${JSON.stringify(cluster.on)}`);
+  check('CLUSTER NOVA detonates every ball with bonus', cluster.fired && cluster.novas >= cluster.balls && cluster.gain >= 200 * cluster.balls && cluster.popup, JSON.stringify(cluster));
+  // HOMING SHARDS: how far any pellet strays from the straight fan it was fired in (radians)
+  const shards = await evaluate(`(() => { const a = window.__ARCHANOID__, t = window.__t;
+    const run = () => { t.launch(); const px = a.paddleX; a.fireTestWeapon(); let bend = 0; t.step(0.4);
+      for (let i = 0; i < 8; i++) { t.step(0.025); for (const l of a.lasers) { const ang = Math.atan2(l.x - px, l.y + 8.65); bend = Math.max(bend, Math.min(...[-0.55, -0.275, 0, 0.275, 0.55].map(x => Math.abs(x - ang)))); } }
+      return +bend.toFixed(4); };
+    t.give('K'); const alone = a.synergies, plain = run(); t.give('B'); return { alone, on: a.synergies, plain, bent: run() }; })()`);
+  check('HOMING SHARDS (K+B) registers', !shards.alone.includes('HOMING SHARDS') && shards.on.includes('HOMING SHARDS'), JSON.stringify(shards.on));
+  check('HOMING SHARDS pellets bend', shards.plain < 0.001 && shards.bent > 0.01, `max bend ${shards.plain} -> ${shards.bent} rad`);
+  const fort = await evaluate(`(() => { const a = window.__ARCHANOID__, t = window.__t;
+    t.launch(); t.give('A', 'E'); const alone = a.synergies; t.give('E'); const on = a.synergies; t.step(0.05); const fired = a.fireMiddlePower(); return { alone, on, fired, barrier: a.activePowerups.A }; })()`);
+  check('FORTRESS SURGE (Expand x2 + A) registers', !fort.alone.includes('FORTRESS SURGE') && fort.on.includes('FORTRESS SURGE') && fort.fired && fort.barrier >= 1, JSON.stringify(fort));
+  // dodge the ball in real time so it falls onto the barrier
+  const rect12 = await canvasRect(), tSurge = Date.now();
+  while (Date.now() - tSurge < 12000 && !(await evaluate(`window.__t.count('barrier') > 0`))) {
+    const bx = await evaluate(`window.__ARCHANOID__.balls[0]?.x ?? 0`);
+    await mouseMove(rect12.left + rect12.width * (bx > 0 ? 0.03 : 0.97), rect12.top + rect12.height / 2);
+    await sleep(40);
+  }
+  await sleep(50);
+  const surge = await evaluate(`({ bounces: window.__t.count('barrier'), surge: window.__t.surge })`);
+  check('FORTRESS SURGE supercharges a barrier bounce', surge.bounces > 0 && surge.surge, `${JSON.stringify(surge)} in ${Date.now() - tSurge}ms`);
+  check('0 errors across all synergies', errorCount() === errBeforeSyn, `new errors=${errorCount() - errBeforeSyn}`);
+
+  // ---------- 13. danger pills + drop balance ----------
+  section('13. Danger pills (D G V F) + balanced drops');
+  await freshRound(9);
+  const drops = await evaluate(`(() => { const a = window.__ARCHANOID__; return { hazards: a.dropTable.hazards, std: a.simulateDrops(500, 'standard'), arm: a.simulateDrops(500, 'armored') }; })()`);
+  check('danger pills are D, G, V, F', [...drops.hazards].sort().join('') === 'DFGV', drops.hazards.join(','));
+  for (const d of [drops.std, drops.arm]) {
+    const bad = drops.hazards.reduce((n, h) => n + (d.counts[h] ?? 0), 0), share = bad / d.drops;
+    check(`${d.type} drop rate 8-15% with danger share`, d.rate >= 0.08 && d.rate <= 0.15 && share > 0.1 && share < 0.45, `rate=${(d.rate * 100).toFixed(1)}% danger=${(share * 100).toFixed(1)}% of ${d.drops}`);
+  }
+  const danger = await evaluate(`(() => { const a = window.__ARCHANOID__, t = window.__t; t.launch();
+    const w0 = a.paddleHalfW; t.give('D'); t.step(0.6); const D = { w0, w1: a.paddleHalfW, s: a.activePowerups.D?.seconds ?? 0 };
+    t.give('E', 'D'); const tier = a.activePowerups.E;
+    t.give('L', 'L'); const g0 = a.slots.left.tier; t.give('G'); const g1 = a.slots.left.tier; t.give('G'); const G = { g0, g1, left: a.slots.left.type };
+    t.launch(); const tw = a.vfxStats.triggers.tornado; t.give('V'); const V = { s: a.activePowerups.V?.seconds ?? 0, sink: t.count('sink'), tornado: a.vfxStats.triggers.tornado - tw };
+    const m0 = a.multiplier, v0 = a.balls[0].speed; t.give('F'); const F = { m0, m1: a.multiplier, v0, v1: a.balls[0].speed, s: a.activePowerups.F?.seconds ?? 0 };
+    return { D, tier, G, V, F }; })()`);
+  check('D shrinks the paddle', danger.D.w1 < danger.D.w0 * 0.75 && danger.D.s > 0, JSON.stringify(danger.D));
+  check('D strips an Expand tier first', danger.tier === 0, `E=${danger.tier}`);
+  check('G glitches weapon tier then removes it', danger.G.g0 === 2 && danger.G.g1 === 1 && danger.G.left === null, JSON.stringify(danger.G));
+  check('V opens a gravity sink with tornado', danger.V.s > 0 && danger.V.sink === 1 && danger.V.tornado >= 1, JSON.stringify(danger.V));
+  check('F doubles score and speeds the ball', danger.F.m1 === danger.F.m0 * 2 && danger.F.v1 > danger.F.v0 && danger.F.s > 0, JSON.stringify(danger.F));
+
+  // ---------- 14. combo meter ----------
+  section('14. Arcade combo meter');
+  await freshRound(10);
+  const combo = await evaluate(`(() => { const a = window.__ARCHANOID__, t = window.__t; const zero = a.combo; t.launch();
+    const seen = []; for (let i = 0; i < 4; i++) { t.give('Z'); a.fireMiddlePower(); seen.push(a.combo); }
+    return { zero, seen, fever: t.count('fever') }; })()`);
+  check('combo exposes count/multiplier/timer/fever, starts at rest', combo.zero.count === 0 && combo.zero.multiplier === 1 && combo.zero.timer === 0 && combo.zero.fever === false, JSON.stringify(combo.zero));
+  check('combo rises on brick hits', combo.seen[0].count > 0 && combo.seen[0].multiplier > 1 && combo.seen[0].timer > 0 && combo.seen.every((c, i) => !i || c.count > combo.seen[i - 1].count), combo.seen.map(c => `${c.count}x${c.multiplier}`).join(' '));
+  const top = combo.seen.at(-1);
+  check('combo reaches FEVER x8', top.count >= 24 && top.multiplier === 8 && top.fever === true && combo.fever === 1, JSON.stringify(top));
+
+  // ---------- 15. endgame rubber-banding ----------
+  section('15. Endgame rubber-banding (finisherPhase)');
+  await freshRound(11);
+  const tFin = Date.now();
+  const fin = await evaluate(`(() => { const a = window.__ARCHANOID__, t = window.__t; a.jumpToStage(1); t.ev.length = 0; const before = a.finisherPhase;
+    const run = a.autopilot(1, 45, { keep: true, keepBricks: 2, noPowers: true, stall: true });
+    return { before, run, phases: t.ev.filter(e => e.n === 'finisher').map(e => e.phase), after: a.finisherPhase, stage: a.stage }; })()`, { timeoutMs: 60000 });
+  check('finisherPhase goes 0 -> 1 (lock-on) -> 2 (overdrive)', fin.before === 0 && fin.phases.join(',') === '1,2' && fin.run.maxFinisherPhase === 2, `phases=${fin.phases} lockAt=${fin.run.lockAt}s overdriveAt=${fin.run.overdriveAt}s`);
+  check('finisher clears the stall and resets', fin.run.cleared && fin.after === 0 && fin.stage === 2 && fin.run.lockAt < fin.run.overdriveAt, `cleared in ${fin.run.seconds}s sim, ${Date.now() - tFin}ms real`);
+
+  // ---------- 16. elemental VFX ----------
+  section('16. Elemental VFX triggers (vfxStats)');
+  const errBeforeVfx = errorCount();
+  await freshRound(12);
+  const vfxCases = [
+    ['Nova', 'N', 'fireRightPower', ['fire', 'flash', 'kick'], ['fire', 'flash', 'lights', 'shake', 'kick', 'fovPunch', 'drawCalls', 'particles']],
+    ['Lightning Storm', 'Z', 'fireMiddlePower', ['lightning', 'flash', 'kick'], ['lightning', 'shake']],
+    ['Chrono Freeze', 'S', 'fireMiddlePower', ['ice', 'flash', 'kick'], ['ice', 'shake']],
+    ['Gravity Slam', 'B', 'fireRightPower', ['tornado', 'kick'], ['tornado', 'shake']],
+  ];
+  for (const [name, code, fire, triggers, live] of vfxCases) {
+    const v = await evaluate(`(() => { const a = window.__ARCHANOID__, t = window.__t; t.launch(); t.step(0.25); t.give('${code}'); return t.sample(() => a.${fire}()); })()`, { awaitPromise: true });
+    check(`${name} increments ${triggers.join('/')} triggers`, v.ret === true && triggers.every(k => v.d[k] > 0), JSON.stringify(v.d));
+    check(`${name} shows live ${live.join('/')}`, live.every(k => v.peak[k] > 0), live.map(k => `${k}=${+v.peak[k]?.toFixed(3)}`).join(' '));
+  }
+  check('0 console/WebGL errors across VFX', errorCount() === errBeforeVfx, `new errors=${errorCount() - errBeforeVfx}`);
 
   section('8b. #seed=1 never writes campaign state');
   const seedUrl = baseUrl + '#seed=1';
@@ -458,6 +683,9 @@ try {
   // give chrome a moment to die, then clean up its temporary profile directory
   setTimeout(() => {
     try { if (chrome?.userDataDir) fs.rmSync(chrome.userDataDir, { recursive: true, force: true }); } catch {}
+    const leaked = chrome?.userDataDir && fs.existsSync(chrome.userDataDir) ? 1 : 0;
+    console.log(`LEAKED_CHROME_DIRS=${leaked}`);
+    if (leaked) exitCode = 1;
     process.exit(exitCode);
   }, 300);
 }
