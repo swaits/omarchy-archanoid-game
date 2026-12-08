@@ -11,11 +11,12 @@ import { fileURLToPath } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
-const opt = { url: null, dir: repoRoot };
+const opt = { url: null, dir: repoRoot, rf1: false };
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--url') opt.url = args[++i];
   else if (args[i] === '--dir') opt.dir = path.resolve(args[++i]);
-  else if (args[i] === '--help' || args[i] === '-h') { console.log('Usage: node tests/play.mjs [--url <url>] [--dir <dir>]'); process.exit(0); }
+  else if (args[i] === '--rf1') opt.rf1 = true;
+  else if (args[i] === '--help' || args[i] === '-h') { console.log('Usage: node tests/play.mjs [--url <url>] [--dir <dir>] [--rf1]'); process.exit(0); }
 }
 
 // ---------- tiny assertion harness ----------
@@ -208,6 +209,13 @@ async function mouseButton(x, y, button) {
   await sleep(150);
   await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button, buttons: 0, clickCount: 1 }, sessionId);
 }
+// Chord-aware button events: buttons is the bitmask still down after the event (left=1, right=2, middle=4).
+async function mouseDown(x, y, button, buttons) {
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button, buttons, clickCount: 1 }, sessionId);
+}
+async function mouseUp(x, y, button, buttons) {
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button, buttons, clickCount: 1 }, sessionId);
+}
 // A seeded page (never writes campaign state), a started round, and in-page helpers as window.__t.
 // Anything done inside one evaluate() runs between two frames, so it is deterministic.
 async function freshRound(seed) {
@@ -354,6 +362,142 @@ try {
   const afterLaunch = await evaluate(`({docked: window.__ARCHANOID__.balls[0]?.docked, y: window.__ARCHANOID__.balls[0]?.y, vy: window.__ARCHANOID__.balls[0]?.vy})`);
   check('click launches ball (docked=false, before auto-launch)', afterLaunch.docked === false && launchMs < 2000, `${JSON.stringify(afterLaunch)} in ${launchMs}ms`);
   check('launched ball moves (vy!=0 and y changed)', afterLaunch.vy !== 0 && Math.abs(afterLaunch.y - yBefore) > 0.05, `y ${yBefore} -> ${afterLaunch.y}, vy=${afterLaunch.vy}`);
+
+  // ---------- 4b. RF-1 mouse button chords, touch, blur/visibility/pointerlock ----------
+  // A mouse's pointerdown/pointerup only fire for the first/last button of a chord, so each mouse
+  // button must record its own edge and held state through mousedown/mouseup. These checks drive
+  // real CDP mouse chords and read the game's held set plus the power each click must fire.
+  section('4b. RF-1: six mouse-button chord orders');
+  const ORDER = ['left', 'middle', 'right'], MASK = { left: 1, middle: 4, right: 2 };
+  const PERMS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+  let chordOrdersOk = 0, chordPressesOk = 0;
+  for (let pi = 0; pi < PERMS.length; pi++) {
+    await freshRound(70 + pi);
+    const cr = await canvasRect(), ccx = cr.left + cr.width / 2, ccy = cr.top + cr.height / 2;
+    await evaluate(`(() => { const t = window.__t; t.launch(); t.step(0.1); t.give('L', 'Z', 'N'); })()`);
+    let mask = 0, want = [], ok = true, detail = [];
+    for (const b of PERMS[pi]) {
+      mask |= MASK[ORDER[b]]; want = [...want, b].sort();
+      await mouseDown(ccx, ccy, ORDER[b], mask);
+      await sleep(140);
+      const st = await evaluate(`(() => { const a = window.__ARCHANOID__; return { held: a.mouseHeld, buttons: a.mouseButtons, l: a.slots.left.cooldown, m: a.slots.middle.cooldown, r: a.slots.right.cooldown, shots: a.lasers.length }; })()`);
+      const stateOk = JSON.stringify(st.buttons) === JSON.stringify(want) && st.held === want.includes(0);
+      const fired = b === 0 ? (st.shots > 0 || st.l > 0) : b === 1 ? st.m > 0 : st.r > 0;
+      if (fired) chordPressesOk++;
+      ok = ok && stateOk && fired;
+      detail.push(`${ORDER[b]}=${fired ? 'fired' : 'MISSED'}${stateOk ? '' : '/state'}`);
+    }
+    for (const b of [...PERMS[pi]].reverse()) {
+      mask &= ~MASK[ORDER[b]];
+      await mouseUp(ccx, ccy, ORDER[b], mask);
+    }
+    await sleep(120);
+    const end = await evaluate(`({ held: window.__ARCHANOID__.mouseHeld, buttons: window.__ARCHANOID__.mouseButtons })`);
+    ok = ok && end.held === false && Array.isArray(end.buttons) && end.buttons.length === 0;
+    if (ok) chordOrdersOk++;
+    check(`chord order ${PERMS[pi].map(b => ORDER[b]).join('+')} fires every button, releases clean`, ok, detail.join(' '));
+  }
+
+  section('4c. RF-1: releasing left while a power button stays held');
+  for (const [other, code] of [['right', 2], ['middle', 1]]) {
+    await freshRound(80 + code);
+    const rr = await canvasRect(), rcx = rr.left + rr.width / 2, rcy = rr.top + rr.height / 2;
+    await evaluate(`(() => { window.__t.launch(); window.__t.give('L'); })()`);
+    await mouseDown(rcx, rcy, 'left', 1);
+    await sleep(140);
+    const firing = await evaluate(`window.__ARCHANOID__.slots.left.cooldown`);
+    await mouseDown(rcx, rcy, other, 1 | MASK[other]);
+    await sleep(80);
+    await mouseUp(rcx, rcy, 'left', MASK[other]);            // left released, the power button stays down
+    await sleep(80);
+    const mid = await evaluate(`({ held: window.__ARCHANOID__.mouseHeld, buttons: window.__ARCHANOID__.mouseButtons, cd: window.__ARCHANOID__.slots.left.cooldown })`);
+    await sleep(520);                                         // past the laser's 0.34s cooldown: no refire allowed
+    const after = await evaluate(`({ held: window.__ARCHANOID__.mouseHeld, buttons: window.__ARCHANOID__.mouseButtons, cd: window.__ARCHANOID__.slots.left.cooldown })`);
+    await mouseUp(rcx, rcy, other, 0);
+    const midOk = mid.held === false && Array.isArray(mid.buttons) && !mid.buttons.includes(0) && mid.buttons.includes(code);
+    const afterOk = after.held === false && Array.isArray(after.buttons) && !after.buttons.includes(0) && after.cd === 0;
+    check(`left+${other}: releasing left stops rapid fire while ${other} stays held`, firing > 0 && midOk && afterOk,
+      `leftCd=${firing.toFixed(2)} mid=${JSON.stringify(mid)} after=${JSON.stringify(after)}`);
+  }
+
+  section('4d. RF-1: touch tap stays touch');
+  await freshRound(90);
+  await press('KeyG');                                        // pointer lock off: touch gets no synthetic mouse path from it
+  const tr = await canvasRect(), tx = tr.left + tr.width / 2, ty = tr.top + tr.height / 2;
+  await evaluate(`window.__t.give('L', 'Z', 'N')`);
+  const docked0 = await evaluate(`!!window.__ARCHANOID__.balls[0]?.docked`);
+  const touchPoint = { x: tx, y: ty, radiusX: 2, radiusY: 2, force: 1, id: 1 };
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 }, sessionId);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [touchPoint] }, sessionId);
+  await sleep(160);
+  const touching = await evaluate(`(() => { const a = window.__ARCHANOID__; return { held: a.mouseHeld, buttons: a.mouseButtons, docked: !!a.balls[0]?.docked, l: a.slots.left.cooldown, m: a.slots.middle.cooldown, r: a.slots.right.cooldown }; })()`);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }, sessionId);
+  await sleep(200);
+  const tapped = await evaluate(`(() => { const a = window.__ARCHANOID__; return { held: a.mouseHeld, buttons: a.mouseButtons, docked: !!a.balls[0]?.docked, screen: a.screen }; })()`);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [touchPoint] }, sessionId);   // a second tap, now with the ball flying
+  await sleep(160);
+  const touchingFlying = await evaluate(`(() => { const a = window.__ARCHANOID__; return { held: a.mouseHeld, buttons: a.mouseButtons, l: a.slots.left.cooldown, m: a.slots.middle.cooldown, r: a.slots.right.cooldown }; })()`);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }, sessionId);
+  await sleep(80);
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false }, sessionId);
+  const touchClean = t => t.held === false && Array.isArray(t.buttons) && t.buttons.length === 0 && t.l === 0 && t.m === 0 && t.r === 0;
+  check('touch tap launches the docked ball', docked0 === true && tapped.docked === false && tapped.screen === 'playing', `docked ${docked0} -> ${tapped.docked}`);
+  check('touch never sets mouseHeld, never fires a power (docked or flying)', touchClean(touching) && touchClean(touchingFlying) && tapped.held === false,
+    `down=${JSON.stringify(touching)} flying=${JSON.stringify(touchingFlying)}`);
+  await press('KeyG');                                        // restore pointer lock preference
+
+  section('4e. RF-1: blur, tab-hidden and lost pointer lock clear held state');
+  async function holdMouseAndKey(seed) {
+    await freshRound(seed);
+    const hb = await canvasRect(), hx = hb.left + hb.width / 2, hy = hb.top + hb.height / 2;
+    await evaluate(`(() => { window.__t.launch(); window.__t.give('L'); })()`);
+    await mouseDown(hx, hy, 'left', 1);
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'z', code: 'KeyZ', nativeVirtualKeyCode: 90, windowsVirtualKeyCode: 90 }, sessionId);
+    await sleep(120);
+    return { hx, hy, held: await evaluate(`({ mouse: window.__ARCHANOID__.mouseHeld, keys: window.__ARCHANOID__.heldKeys })`) };
+  }
+  const b1 = await holdMouseAndKey(100);
+  await evaluate(`window.dispatchEvent(new Event('blur'))`);
+  await sleep(120);
+  const blurred = await evaluate(`({ mouse: window.__ARCHANOID__.mouseHeld, buttons: window.__ARCHANOID__.mouseButtons, keys: window.__ARCHANOID__.heldKeys, screen: window.__ARCHANOID__.screen })`);
+  await mouseUp(b1.hx, b1.hy, 'left', 0);
+  await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'z', code: 'KeyZ', nativeVirtualKeyCode: 90, windowsVirtualKeyCode: 90 }, sessionId);
+  check('blur clears held mouse + keyboard and pauses', b1.held.mouse === true && Array.isArray(b1.held.keys) && b1.held.keys.includes('KeyZ') &&
+    blurred.mouse === false && Array.isArray(blurred.buttons) && blurred.buttons.length === 0 && Array.isArray(blurred.keys) && blurred.keys.length === 0 && blurred.screen === 'paused',
+    `before=${JSON.stringify(b1.held)} after=${JSON.stringify(blurred)}`);
+
+  const b2 = await holdMouseAndKey(101);
+  await evaluate(`(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); })()`);
+  await sleep(120);
+  const hidden = await evaluate(`({ mouse: window.__ARCHANOID__.mouseHeld, buttons: window.__ARCHANOID__.mouseButtons, keys: window.__ARCHANOID__.heldKeys, screen: window.__ARCHANOID__.screen })`);
+  await mouseUp(b2.hx, b2.hy, 'left', 0);
+  await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'z', code: 'KeyZ', nativeVirtualKeyCode: 90, windowsVirtualKeyCode: 90 }, sessionId);
+  check('tab hidden clears held mouse + keyboard and pauses', hidden.mouse === false && Array.isArray(hidden.buttons) && hidden.buttons.length === 0 && Array.isArray(hidden.keys) && hidden.keys.length === 0 && hidden.screen === 'paused', JSON.stringify(hidden));
+
+  const b3 = await holdMouseAndKey(102);
+  const hadLock = await evaluate(`document.pointerLockElement === document.querySelector('canvas')`);
+  if (hadLock) await evaluate(`document.exitPointerLock()`);
+  else await evaluate(`document.dispatchEvent(new Event('pointerlockchange'))`);   // no lock held: drive the "lock lost" branch
+  await sleep(250);
+  const unlocked = await evaluate(`({ mouse: window.__ARCHANOID__.mouseHeld, buttons: window.__ARCHANOID__.mouseButtons, keys: window.__ARCHANOID__.heldKeys, screen: window.__ARCHANOID__.screen })`);
+  await mouseUp(b3.hx, b3.hy, 'left', 0);
+  await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'z', code: 'KeyZ', nativeVirtualKeyCode: 90, windowsVirtualKeyCode: 90 }, sessionId);
+  check('lost pointer lock clears held mouse + keyboard and pauses', unlocked.mouse === false && Array.isArray(unlocked.buttons) && unlocked.buttons.length === 0 && Array.isArray(unlocked.keys) && unlocked.keys.length === 0 && unlocked.screen === 'paused', JSON.stringify(unlocked));
+
+  section('4f. RF-1: keyboard powers unchanged');
+  await freshRound(103);
+  const kd = await evaluate(`!!window.__ARCHANOID__.balls[0]?.docked`);
+  await press('KeyZ');                                        // action launches a docked ball
+  await sleep(150);
+  const afterZ = await evaluate(`({ docked: !!window.__ARCHANOID__.balls[0]?.docked, keys: window.__ARCHANOID__.heldKeys, held: window.__ARCHANOID__.mouseHeld })`);
+  await evaluate(`(() => { window.__t.launch(); window.__t.give('N', 'Z'); })()`);
+  await press('KeyX');
+  await press('KeyC');
+  const kp = await evaluate(`({ r: window.__ARCHANOID__.slots.right.cooldown, m: window.__ARCHANOID__.slots.middle.cooldown })`);
+  check('Z action launches, and leaves no held state', kd === true && afterZ.docked === false && Array.isArray(afterZ.keys) && afterZ.keys.length === 0 && afterZ.held === false, `docked=${afterZ.docked} keys=${JSON.stringify(afterZ.keys)}`);
+  check('X/C still fire right/middle powers', kp.r > 0 && kp.m > 0, JSON.stringify(kp));
+
+  if (opt.rf1) { console.log('\n--rf1: RF-1 block complete, stopping before the rest of the suite'); throw { rf1Done: true }; }
 
   // ---------- 5. G raw-mouse toggle & M mute isolation ----------
   section('5. Raw Mouse toggle (G) & Mute (M) non-collision');
@@ -766,9 +910,12 @@ try {
 
   exitCode = failed === 0 ? 0 : 1;
 } catch (e) {
-  console.error(`\nFATAL: ${e.stack || e.message}`);
-  failed++;
-  exitCode = 1;
+  if (e && e.rf1Done) exitCode = failed === 0 ? 0 : 1;      // --rf1 stops cleanly after its block
+  else {
+    console.error(`\nFATAL: ${e.stack || e.message}`);
+    failed++;
+    exitCode = 1;
+  }
 } finally {
   console.log(`\n===== SUMMARY: ${passed} passed, ${failed} failed =====`);
   if (failures.length) console.log(`Failed: ${failures.join('; ')}`);

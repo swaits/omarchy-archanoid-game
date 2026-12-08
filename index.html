@@ -404,8 +404,11 @@ addEventListener('blur', () => _held.clear());
 // like wasPressed (0 left, 1 middle, 2 right); pick(objects) is the nearest hit under the pointer, or null.
 const pointer = new THREE.Vector2(), _clicks = new Set(), _stepClicks = new Set(), _raycaster = new THREE.Raycaster();
 const wasClicked = (button = 0) => (_inStep ? _stepClicks : _clicks).has(button);
+const _recordClick = button => { _clicks.add(button); _stepClicks.add(button); };
 renderer.domElement.addEventListener('pointermove', event => pointer.set(event.clientX / innerWidth * 2 - 1, -(event.clientY / innerHeight) * 2 + 1));
-renderer.domElement.addEventListener('pointerdown', event => { _clicks.add(event.button); _stepClicks.add(event.button); _unlockSound(); });
+// A mouse's pointerdown fires only when its first button goes down, so mouse buttons are recorded by
+// mousedown (once per button); touch and pen pointers keep the single-pointer path here.
+renderer.domElement.addEventListener('pointerdown', event => { if (event.pointerType !== 'mouse') _recordClick(event.button); _unlockSound(); });
 renderer.domElement.addEventListener('contextmenu', event => event.preventDefault());
 document.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); });  // a clicked button must not keep focus for Space
 function pick(objects) {
@@ -1323,15 +1326,33 @@ canvas.addEventListener('pointerdown', event => {
     p?.catch?.(() => { try { canvas.requestPointerLock()?.catch?.(() => {}); } catch {} });
   } catch {}
 });
-canvas.addEventListener('pointerdown', event => { if (event.button === 0) mouseHeld = true; });
+// Mouse buttons: mousedown/mouseup fire for every button, unlike pointerdown/pointerup which only fire
+// when the first/last button of a chord changes. Each button records its own click edge and held state;
+// mouseup is on window, so a release outside the canvas is never missed.
+const _mouseButtons = new Set();
+function _clearHeldInput() { mouseHeld = false; _mouseButtons.clear(); _held.clear(); _pressed.clear(); _stepPressed.clear(); }
+canvas.addEventListener('mousedown', event => {
+  if (lastDownType !== 'mouse' || event.sourceCapabilities?.firesTouchEvents) return;  // ignore a touch's compatibility mousedown
+  _mouseButtons.add(event.button);
+  _recordClick(event.button);
+  if (event.button === 0) mouseHeld = true;
+});
+addEventListener('mouseup', event => {
+  _mouseButtons.delete(event.button);
+  if (event.button === 0) mouseHeld = false;
+});
 // right click never opens a menu and middle click never autoscrolls while playing
-addEventListener('contextmenu', event => { if (state === 'playing' || event.target === canvas) event.preventDefault(); });
+addEventListener('contextmenu', event => {
+  if (state === 'playing' || event.target === canvas) event.preventDefault();
+  else _clearHeldInput();                                // an opened menu can swallow the matching mouseup
+});
 addEventListener('mousedown', event => { if (event.button === 1 && (state === 'playing' || event.target === canvas)) event.preventDefault(); });
 addEventListener('auxclick', event => { if (event.button === 1) event.preventDefault(); });
-addEventListener('pointerup', event => { if (event.button === 0) mouseHeld = false; });
-addEventListener('blur', () => { mouseHeld = false; if (state === 'playing') show('paused'); });
+addEventListener('blur', () => { _clearHeldInput(); if (state === 'playing') show('paused'); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) return; _clearHeldInput(); if (state === 'playing') show('paused'); });
 
 document.addEventListener('pointerlockchange', () => {
+  if (!locked()) _clearHeldInput();                                   // a lost lock can swallow the matching keyup/mouseup
   if (!locked() && state === 'playing' && !_rawExiting) {              // Esc while locked lands here
     show('paused');
     _pressed.delete('Escape'); _stepPressed.delete('Escape');           // that Esc must not also resume
@@ -3522,6 +3543,9 @@ window.__ARCHANOID__ = Object.freeze({
   get balls() { return world.balls.map(({ x, y, vx, vy, docked, speed, warp, warpCd }) => ({ x, y, vx, vy, docked, speed, warping: !!warp, warpProgress: warp ? clamp(warp.t / warp.dur, 0, 1) : 0, warpCd })); },
   get bricksRemaining() { return bricksLeft(world); },
   get rawMouse() { return rawMouse; },
+  get mouseHeld() { return mouseHeld; },
+  get mouseButtons() { return [..._mouseButtons].sort((a, b) => a - b); },
+  get heldKeys() { return [..._held]; },
   get inputMode() { return inputMode; },
   get lastPointerLagFrames() { return lastPointerLagFrames; },
   get substepsPerFrame() { return substepsPerFrame; },
@@ -3657,6 +3681,7 @@ $('best').textContent = best === null ? '—' : formatScore(best);
 
 function show(next) {
   state = next;
+  if (next !== 'playing') _clearHeldInput();             // no held key or mouse button survives a screen change
   for (const id of ['title', 'paused', 'over', 'help']) $(id).classList.toggle('show', id === next || (id === 'over' && next === 'won'));
 }
 
