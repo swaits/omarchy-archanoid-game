@@ -630,6 +630,42 @@ try {
   check('no campaign keys in localStorage under #seed=1', campaignKeys.length === 0, `keys=${JSON.stringify(lsAfter)}`);
   check('no new localStorage keys written by seeded round start', JSON.stringify(lsAfter) === JSON.stringify(lsBefore), `before=${JSON.stringify(lsBefore)} after=${JSON.stringify(lsAfter)}`);
 
+  // ---------- 17. corrupt save data ----------
+  section('17. Corrupt localStorage save cannot reach physics or the HUD');
+  const corruptKeys = ['omarchy-game:archanoid:state', 'omarchy-game:archanoid:best'];
+  const savedBefore = await evaluate(`(${JSON.stringify(corruptKeys)}).map(k => [k, localStorage.getItem(k)])`);
+  await evaluate(`(() => {
+    localStorage.setItem('omarchy-game:archanoid:state', JSON.stringify({ stage: 1, score: 'bad', lives: 3, E: 'x', B: 99.5, T: 'tier', R: 'nope', W: 7, Mi: {} }));
+    localStorage.setItem('omarchy-game:archanoid:best', JSON.stringify('oops'));
+  })()`);
+  await navigateFresh(baseUrl);
+  await gameReady();
+  const corruptHud = await evaluate(`({ best: document.getElementById('best').textContent, cont: document.getElementById('continue').textContent })`);
+  check('corrupt best shows a real score, never NaN/undefined', !/NaN|Infinity|undefined/.test(corruptHud.best), `best=${JSON.stringify(corruptHud.best)}`);
+  check('corrupt continue line is fully sanitized', !/NaN|Infinity|undefined/.test(corruptHud.cont), `continue=${JSON.stringify(corruptHud.cont)}`);
+  await startRound();
+  const corrupt = await evaluate(`(() => { const a = window.__ARCHANOID__, b = a.balls[0] ?? {};
+    return { hw: a.paddleHalfW, px: a.paddleX, bx: b.x, by: b.y, score: a.score, lives: a.lives, stage: a.stage, slots: a.slots, E: a.activePowerups.E, A: a.activePowerups.A }; })()`);
+  check('corrupt run keeps a finite paddle and docked ball', Number.isFinite(corrupt.hw) && corrupt.hw > 0 && Number.isFinite(corrupt.px) && Number.isFinite(corrupt.bx) && Number.isFinite(corrupt.by), JSON.stringify(corrupt));
+  check('corrupt fields fall back to valid values', corrupt.score === 0 && corrupt.lives === 3 && corrupt.stage === 2 && corrupt.slots.left.type === null && corrupt.slots.right.type === null && corrupt.slots.middle.type === null && corrupt.E === 0 && corrupt.A === 0,
+    JSON.stringify({ score: corrupt.score, lives: corrupt.lives, stage: corrupt.stage, slots: corrupt.slots, E: corrupt.E, A: corrupt.A }));
+  await evaluate(`(${JSON.stringify(savedBefore)}).forEach(([k, v]) => v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v))`);
+
+  // ---------- 18. explosive chain vs generator shield ----------
+  section('18. Explosive chain cannot damage through a generator shield');
+  await freshRound(13);
+  const probe = await evaluate(`window.__ARCHANOID__.shieldedBlastProbe()`);
+  check('shielded armored brick keeps its hits through an adjacent explosion', probe.exploded === true && probe.before === 2 && probe.after === probe.before, JSON.stringify(probe));
+
+  // ---------- 19. CLUSTER NOVA badge predicate ----------
+  section('19. CLUSTER NOVA badge matches its activation predicate');
+  const clusterBadge = await evaluate(`(() => { const a = window.__ARCHANOID__, t = window.__t;
+    t.launch(); t.give('M'); t.give('N');
+    const flying2 = a.balls.filter(b => !b.docked).length, twoFlying = a.synergies.includes('CLUSTER NOVA');
+    const flying = a.dockBallsExcept(1), docked = a.balls.filter(b => b.docked).length, oneFlying = a.synergies.includes('CLUSTER NOVA');
+    return { flying2, twoFlying, flying, docked, oneFlying }; })()`);
+  check('CLUSTER NOVA lights only with 2+ flying balls, never 1 flying + docked', clusterBadge.flying2 >= 2 && clusterBadge.twoFlying === true && clusterBadge.flying === 1 && clusterBadge.docked >= 1 && clusterBadge.oneFlying === false, JSON.stringify(clusterBadge));
+
   // ---------- 9. reach: 50 seeded runs ----------
   section('9. Reach: 50 seeded deterministic runs (#seed=1..50)');
   const errBeforeReach = consoleErrors.length + pageErrors.length;

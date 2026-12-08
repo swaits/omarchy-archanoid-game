@@ -220,6 +220,12 @@ const BEST_IS = 'higher';                 // 'lower' for times and move counts: 
 const formatScore = value => Math.floor(value).toLocaleString();
 const KEY_REPEAT = false;                 // true: a held move key repeats, for cursors on boards and cards
 
+// Saved data can hold anything (an older shape, a hand edit, a half-written value). Every restored
+// field goes through one of these, so no junk can reach physics or the HUD as NaN/Infinity/undefined.
+const savedInt = (v, min, max, dflt = min) => (Number.isInteger(v) ? Math.min(max, Math.max(min, v)) : dflt);
+const savedCount = (v, dflt = 0) => (Number.isFinite(v) && v >= 0 ? Math.min(Math.floor(v), Number.MAX_SAFE_INTEGER) : dflt);
+const savedKey = (table, v) => (typeof v === 'string' && Object.prototype.hasOwnProperty.call(table, v) ? v : null);
+
 // =============================================================================
 // THE FRAME, PART ONE: what the game builds on. Keep it; change only ACTIONS, the camera,
 // the lights and the fog. The game may use: renderer, scene, camera, sun, fitCamera, saved,
@@ -349,7 +355,7 @@ function pickPlane(y = 0) {
 }
 
 // Sound, synthesized so the game stays one file. Browsers allow it only after a key press or click.
-let _audio = null, _muted = saved.get('muted', false);
+let _audio = null, _muted = saved.get('muted', false) === true;
 function _unlockSound() {
   try { _audio ??= new AudioContext(); _audio.resume(); } catch {}
 }
@@ -382,7 +388,7 @@ function noise(seconds = 0.15, volume = 0.2, tone = 2000) {
 }
 
 const $ = id => document.getElementById(id);
-let state = 'title', score = 0, best = saved.get('best', null), shake = 0;
+let state = 'title', score = 0, best = savedCount(saved.get('best', null), null), shake = 0;
 let _helpFrom = 'title';
 
 // =============================================================================
@@ -736,14 +742,14 @@ function hitBrick(w, br, ball) {
   }
   if (br.type === 'boss') {
     for (const o of w.orbs) o.alive = false;
-    for (const o of w.bricks) if (o.alive && o.type === 'plate') { o.hits = 1; hitBrick(w, o, null); }
+    for (const o of w.bricks) if (o.alive && o.type === 'plate') { if (!(o.shield && o.shield.alive)) o.hits = 1; hitBrick(w, o, null); }
   }
   if (BRICK_TYPES[br.type].explode) {
     w.emit('explode', { brick: br });
     for (const o of w.bricks) {
       if (!o.alive || o.hits === Infinity || o.type === 'boss') continue;
       const near = o.row >= 0 && br.row >= 0 ? Math.abs(o.row - br.row) <= 1 && Math.abs(o.col - br.col) <= 1 : Math.hypot(o.x - br.x, o.y - br.y) < (br.blast ?? 2.7);
-      if (near) { o.hits = 1; hitBrick(w, o, ball); }
+      if (near) { if (!(o.shield && o.shield.alive)) o.hits = 1; hitBrick(w, o, ball); }
     }
   }
   if (BRICK_TYPES[br.type].prism && br.row >= 0) {        // three piercing sparks: left, right and up, two cells deep
@@ -1057,7 +1063,7 @@ function runTunnelStressTest(steps = 100000, speedMult = 10) {
 const world = makeWorld();
 const paddle = world.paddle;
 let stageIndex = 0, lives = START_LIVES, combo = 0, dockTimer = 0, keyVel = 0;
-let rawMouse = saved.get('pointerLock', true), inputMode = 'mouse', _rawExiting = false;
+let rawMouse = saved.get('pointerLock', true) !== false, inputMode = 'mouse', _rawExiting = false;
 let frameNo = 0, lastPointerLagFrames = 0, _lagPending = false, _lagFrame = 0, _stepSubsteps = 0, substepsPerFrame = 0;
 const _xHistory = [];                                  // {t, x}: recent paddle positions, for its velocity
 // 1-Euro filter on pointer input: the cutoff rises with speed, so slow aim is steadied and flicks are not held back
@@ -1223,8 +1229,18 @@ addEventListener('keydown', event => { if (event.code === 'KeyG' && !event.repea
 function loadRun() {
   if (FIXED_SEED) return null;
   const r = saved.get('state', null);
-  if (!r || !Number.isInteger(r.stage) || r.stage < 0 || r.stage >= STAGES.length || !(r.lives > 0)) return null;
-  return r;
+  if (!r || typeof r !== 'object' || !Number.isInteger(r.stage) || r.stage < 0 || r.stage >= STAGES.length || !Number.isInteger(r.lives) || r.lives < 1) return null;
+  return {
+    stage: r.stage,
+    score: savedCount(r.score),
+    lives: savedInt(r.lives, 1, 999),
+    E: savedInt(r.E, 0, 3),
+    W: savedKey(WEAPON_CD, r.W),
+    T: savedInt(r.T, 1, 3, 1),
+    R: savedKey(RIGHT_CD, r.R),
+    Mi: savedKey(MID_CD, r.Mi),
+    B: savedInt(r.B, 0, 3),
+  };
 }
 function saveRun() {
   if (FIXED_SEED) return;
@@ -1900,7 +1916,7 @@ function steerShards(dt) {
 // Cross-power synergies, as bits in SYNERGY order.
 const SYNERGY_HINT = ['Laser hits arc lightning to the bricks beside them', 'Every missile explodes in a 3×3 blast', 'Every ball detonates at once, wider, with a bonus', 'Scatter shards bend toward nearby bricks', 'A barrier bounce supercharges the ball'];
 function calcSyn() {
-  return (weapon === 'L' && midPow === 'Z' ? 1 : 0) | (weapon === 'H' && (rightPow === 'N' || rightPow === 'W') ? 2 : 0) | (rightPow === 'N' && world.balls.length >= 2 ? 4 : 0)
+  return (weapon === 'L' && midPow === 'Z' ? 1 : 0) | (weapon === 'H' && (rightPow === 'N' || rightPow === 'W') ? 2 : 0) | (rightPow === 'N' && world.balls.filter(b => !b.docked).length >= 2 ? 4 : 0)
     | (weapon === 'K' && rightPow === 'B' ? 8 : 0) | (expandTier >= 2 && midPow === 'A' ? 16 : 0);
 }
 function checkSyn() {
@@ -2707,13 +2723,13 @@ function launchDocked() {
 
 function reset() {
   const run = loadRun();
-  score = run?.score ?? 0;
-  lives = run?.lives ?? START_LIVES;
-  expandTier = clamp(run?.E ?? 0, 0, 3);
-  weapon = WEAPON_CD[run?.W] ? run.W : null; weaponTier = weapon ? clamp(run.T ?? 1, 1, 3) : 0;
-  rightPow = RIGHT_CD[run?.R] ? run.R : null; midPow = MID_CD[run?.Mi] ? run.Mi : null;
+  score = savedCount(run?.score);
+  lives = savedInt(run?.lives, 1, 999, START_LIVES);
+  expandTier = savedInt(run?.E, 0, 3);
+  weapon = savedKey(WEAPON_CD, run?.W); weaponTier = weapon ? savedInt(run.T, 1, 3, 1) : 0;
+  rightPow = savedKey(RIGHT_CD, run?.R); midPow = savedKey(MID_CD, run?.Mi);
   weaponCd = rightCd = midCd = 0; comboT = 0;
-  Object.assign(world, { barrier: clamp(run?.B ?? 0, 0, 3), pierceT: 0, pierceN: 0, catchT: 0, zapT: 0, zapN: 0, slowT: 0, slowN: 0, sinkT: 0, timeScale: 1 });
+  Object.assign(world, { barrier: savedInt(run?.B, 0, 3), pierceT: 0, pierceN: 0, catchT: 0, zapT: 0, zapN: 0, slowT: 0, slowN: 0, sinkT: 0, timeScale: 1 });
   keyVel = 0; sinceDrop = 0; hitStop = 0; shrinkT = 0; frenzyT = 0;
   paddle.hw = PADDLE_HALF_W * EXPAND[expandTier];
   setPaddleX(0, null);
@@ -3370,6 +3386,28 @@ window.__ARCHANOID__ = Object.freeze({
   spawnTestPowerup(type) { if (type !== 'P' && !PW_TYPES.includes(type)) return false; applyPowerup(type); return true; },
   fireTestLaser() { if (weapon !== 'L') { weapon = 'L'; weaponTier = 1; } fireLasers(); return world.lasers.filter(l => l.alive).length; },
   fireTestWeapon() { if (!weapon) return 0; fireWeapon(); return world.lasers.filter(l => l.alive).length + missiles.filter(m => m.alive).length; },
+  // Test helper: an explosive brick beside a generator-shielded armored brick. Detonating the explosive
+  // must leave the shielded brick's hits unchanged: blast damage never leaks through a live shield.
+  shieldedBlastProbe() {
+    const w = { bricks: [], orbs: [], emit() {} };
+    const gen = makeBrick('generator', 8, 0, 0.55, 0.26);
+    const guard = makeBrick('armored', 0, 0, 0.55, 0.26); guard.shield = gen;
+    const boom = makeBrick('explosive', 1.2, 0, 0.55, 0.26);
+    w.bricks.push(gen, guard, boom);
+    const before = guard.hits;
+    hitBrick(w, boom, null);
+    return { before, after: guard.hits, exploded: !boom.alive };
+  },
+  // Test helper: dock every flying ball except keepFlying, for checks that must count flying balls only.
+  dockBallsExcept(keepFlying = 0) {
+    let kept = 0;
+    for (const b of world.balls) {
+      if (b.docked) continue;
+      if (kept < keepFlying) { kept++; continue; }
+      b.docked = true; b.vx = b.vy = 0; b.dockOffset = 0;
+    }
+    return world.balls.filter(b => !b.docked).length;
+  },
   pointerToPaddleX: clientX => pointerToX(clientX),
   runTunnelStressTest,
 });
