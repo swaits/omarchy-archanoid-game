@@ -82,6 +82,7 @@
   #combo-meter.fever { --pc: var(--yellow); box-shadow: 0 0 14px color-mix(in srgb, var(--yellow) 60%, transparent); }
   #combo-meter.fever s { background: linear-gradient(90deg, var(--yellow), var(--orange), var(--magenta), var(--cyan), var(--yellow)); background-size: 200% 100%; animation: shimmer .6s linear infinite; }
   @keyframes shimmer { to { background-position: -200% 0; } }
+  #banner.syn { border-color: color-mix(in srgb, var(--yellow) 45%, transparent); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.68), 0 0 28px color-mix(in srgb, var(--yellow) 22%, transparent); }
   #banner.syn b, #banner.syn small { color: var(--yellow); }
   .pill.syn i { color: var(--pc); }
   body.narrow #combo-meter { height: 28px; padding: 0 4px; }
@@ -108,14 +109,17 @@
   body.narrow .pill { font-size: 11px; grid-template-rows: 14px 3px; }
   body.narrow .pill b { width: 16px; height: 16px; font-size: 11px; }
   .pill b svg { width: 72%; height: 72%; display: block; }
-  #banner { position: fixed; left: 0; right: 0; top: 44%; text-align: center; pointer-events: none; opacity: 0; transition: opacity .4s; text-shadow: 0 2px 14px color-mix(in srgb, var(--background) 92%, transparent); }
+  #banner { position: fixed; left: 50%; top: 44%; transform: translate(-50%, -50%); width: max-content; max-width: min(620px, calc(100vw - 24px)); padding: 14px 28px 16px; box-sizing: border-box; border-radius: 14px; background: color-mix(in srgb, var(--background) 84%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.68), 0 0 28px color-mix(in srgb, var(--accent) 16%, transparent); text-align: center; pointer-events: none; opacity: 0; transition: opacity .4s; }
   #banner.show { opacity: 1; }
-  #banner small { display: block; font-size: 16px; letter-spacing: 6px; color: color-mix(in srgb, var(--foreground) 82%, var(--background)); }
-  #banner b { display: block; font-size: clamp(28px, 6vw, 56px); letter-spacing: 5px; color: var(--accent); text-shadow: 0 2px 18px color-mix(in srgb, var(--background) 85%, transparent), 0 0 18px color-mix(in srgb, var(--accent) 45%, transparent); }
-  #banner span { display: block; margin-top: 6px; font-size: 17px; }
+  #banner small { display: block; font-family: ui-monospace, "JetBrainsMono Nerd Font", SFMono-Regular, Menlo, monospace; font-size: clamp(11px, 1.5vw, 13px); font-weight: 700; letter-spacing: 0.26em; text-transform: uppercase; color: color-mix(in srgb, var(--cyan) 65%, var(--foreground)); }
+  #banner b { display: block; margin-top: 4px; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; font-size: clamp(22px, 4.4vw, 44px); font-weight: 900; line-height: 1.1; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); text-shadow: 0 2px 18px color-mix(in srgb, var(--background) 92%, transparent), 0 0 20px color-mix(in srgb, var(--accent) 48%, transparent); overflow-wrap: break-word; }
+  #banner span { display: block; margin: 8px auto 0; max-width: 46ch; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; font-size: clamp(12px, 1.6vw, 15px); font-weight: 500; line-height: 1.4; letter-spacing: 0.02em; text-transform: none; color: color-mix(in srgb, var(--foreground) 92%, #ffffff); }
+  body.narrow #banner { padding: 10px 16px 12px; }
+  body.narrow #banner b { font-size: clamp(18px, 6vw, 28px); letter-spacing: 0.07em; }
+  body.narrow #banner span { font-size: 12px; margin-top: 6px; }
   /* ---- arcade type: crisp HUD uppercase, readable overlay descriptions (mixed-case sans) ---- */
   html, body, button { font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
-  #hud, #banner, .wing, .pop { text-transform: uppercase; font-weight: 800; letter-spacing: 2px; }
+  #hud, .wing, .pop { text-transform: uppercase; font-weight: 800; letter-spacing: 2px; }
   .screen { text-transform: none; }
   .screen h1 { text-transform: uppercase; }
   #hud { align-items: baseline; }
@@ -125,14 +129,12 @@
   body.narrow #hud #score { font-size: 14px; } body.narrow #hud #best { font-size: 12px; }
   .px-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   svg.px { display: inline-block; height: 1em; vertical-align: -0.1em; overflow: visible; }
-  #banner b { font-size: clamp(26px, 5vw, 50px); }
   /* razor-sharp overlay wordmark: pixelize() swaps text for svg.px — show the real text instead (pure CSS, JS untouched) */
   .screen h1 svg.px { display: none !important; }
   .screen h1 .px-text { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; font-family: inherit; font-weight: inherit; letter-spacing: inherit; color: inherit; }
   .screen > div { overflow: hidden; }
   .screen > div::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 4px; background: linear-gradient(90deg, #ff6b4a 0%, #ff8a6b 38%, #38e8ff 100%); pointer-events: none; }
   .screen > div::after { content: none !important; }
-  #banner::after { content: ""; position: absolute; inset: -10px 20%; pointer-events: none; }
   /* ---- title screen on-brand components (HTML overlay markup only) ---- */
   .emblem { display: flex; justify-content: center; margin-bottom: 10px; }
   .emblem svg { width: 56px; height: 56px; display: block; filter: drop-shadow(0 0 12px rgba(255, 107, 74, 0.35)); }
@@ -463,7 +465,7 @@ const MAX_ANGLE = 74 * Math.PI / 180;                   // after English, never 
 const ENGLISH = 0.12, ENGLISH_MAX = 0.3, MIN_VY = 0.25;  // spin per unit of paddle speed; caps as share of ball speed
 const SUBSTEP_REACH = BALL_RADIUS * 0.35;               // the ball never moves further than this per substep
 const POINTER_MARGIN = 0.09;                            // middle 82% of the canvas spans the whole paddle travel
-const KEY_SPEED = 20, VEL_WINDOW_MS = 35, AUTO_LAUNCH = 3, START_LIVES = 3, MAX_BALLS = 3;
+const KEY_SPEED = 20, VEL_WINDOW_MS = 35, START_LIVES = 3, MAX_BALLS = 3;
 const BRICK_W = 1.4, BRICK_H = 0.5, BRICK_GAP = 0.12, BRICK_TOP = ARENA_HALF_H - 2.2, BRICK_COLS = 10, BRICK_POOL = 120;
 const BARRIER_Y = PADDLE_Y - 1.05;
 const EXPAND = [1, 1.38, 1.72, 2.05];                   // paddle width per Expand tier
@@ -492,7 +494,7 @@ const PULSE = 3.5;                                      // phase tiles and laser
 // gates: [x, y, halfWidth, beat]; well: [x, y]; orbit: a brick ring round an explosive core; boss: { hp, plates, fire }.
 // Gold never encloses a breakable brick: every brick is reachable from the open floor.
 const STAGES = [
-  { name: 'LAUNCH BAY', hint: 'Where the ball sits on the paddle aims it · explosive bricks chain', rows: [
+  { name: 'LAUNCH BAY', sub: 'Volatile blast cores — ignite one to shatter the deck', hint: 'Where the ball sits on the paddle aims it · explosive bricks chain', rows: [
     'aaassssaaa',
     'ssssssssss',
     'sssxssxsss',
@@ -500,7 +502,7 @@ const STAGES = [
     'xsssssssx.',
     'sa.ssss.as',
   ] },
-  { name: 'ARMORED BASTION', hint: 'Armor takes 2–3 hits · gold deflectors never break', rows: [
+  { name: 'ARMORED BASTION', sub: 'Gold deflectors never yield — crack the armor around them', hint: 'Armor takes 2–3 hits · gold deflectors never break', rows: [
     'aaAAaaAAaa',
     '..ssxxss..',
     'g.ssssss.g',
@@ -508,7 +510,7 @@ const STAGES = [
     'aass..ssaa',
     'as......sa',
   ] },
-  { name: 'SHIFTING RAILS', hint: 'Brick rows patrol on rails · time your shots', rails: [{ row: 2, speed: 0.8 }, { row: 4, speed: 1.05, phase: 2 }, { row: 6, speed: 0.6, phase: 4 }], rows: [
+  { name: 'SHIFTING RAILS', sub: 'Patrol rails sweep the lane — thread your bank shots', hint: 'Brick rows patrol on rails · time your shots', rails: [{ row: 2, speed: 0.8 }, { row: 4, speed: 1.05, phase: 2 }, { row: 6, speed: 0.6, phase: 4 }], rows: [
     'aaaassaaaa',
     'aaaa..aaaa',
     '...assa...',
@@ -517,7 +519,7 @@ const STAGES = [
     '..........',
     '..aaaa....',
   ] },
-  { name: 'SHIELD CONDUITS', hint: 'Generators shield their neighbours · break one and everything it shielded overloads', rows: [
+  { name: 'SHIELD CONDUITS', sub: 'Shatter the shield conduits to overload every guarded block', hint: 'Generators shield their neighbours · break one and everything it shielded overloads', rows: [
     'aaaaaaaaaa',
     'aaaaaaaaaa',
     'aaassssaaa',
@@ -525,7 +527,7 @@ const STAGES = [
     '..........',
     'aa..ss..aa',
   ] },
-  { name: 'TWIN PORTALS', hint: 'Cyan warps to cyan · magenta warps to magenta', hp: { a: 2, A: 3 }, portals: [[-5.4, -2.0, 5.4, 2.4], [5.4, -2.0, -5.4, 2.4]], rows: [
+  { name: 'TWIN PORTALS', sub: 'Twin warp gates link the arena — ride the rift', hint: 'Cyan warps to cyan · magenta warps to magenta', hp: { a: 2, A: 3 }, portals: [[-5.4, -2.0, 5.4, 2.4], [5.4, -2.0, -5.4, 2.4]], rows: [
     'AAaaAAaaAA',
     'sxssssssxs',
     'aaAaaaaAaa',
@@ -533,21 +535,21 @@ const STAGES = [
     'aa.aaaa.aa',
     'aa.aass.aa',
   ] },
-  { name: 'REGEN VAULT', hint: 'Damaged vault bricks repair after 8 seconds · finish them', rows: [
+  { name: 'REGEN VAULT', sub: 'Self-repairing vault walls — finish every crack before it heals', hint: 'Damaged vault bricks repair after 8 seconds · finish them', rows: [
     'ssssssssss',
     'srssssssrs',
     'ssssxxssss',
     'ssssssssss',
     'g.sssrss.g',
   ] },
-  { name: 'PINBALL BUMPERS', hint: 'Repulsor bumpers build your combo · line up trick shots', hp: { a: 2, A: 3 }, bumpers: [[-4, -1.6], [0, -0.2], [4, -1.6]], rows: [
+  { name: 'PINBALL BUMPERS', sub: 'Repulsor bumpers supercharge rallies — ricochet into the upper vault', hint: 'Repulsor bumpers build your combo · line up trick shots', hp: { a: 2, A: 3 }, bumpers: [[-4, -1.6], [0, -0.2], [4, -1.6]], rows: [
     'aaAaaaaAaa',
     'axsaaaasxa',
     'aaaassaaaa',
     '..........',
     'aa.aaaa.aa',
   ] },
-  { name: 'PRISM SPLITTER', hint: 'Prism bricks fire sparks left, right and up through their neighbours', hp: { a: 3, A: 4 }, rows: [
+  { name: 'PRISM SPLITTER', sub: 'Strike the prisms to unleash crossfire sparks through the grid', hint: 'Prism bricks fire sparks left, right and up through their neighbours', hp: { a: 3, A: 4 }, rows: [
     'aAAaaaaAAa',
     'sspsssspss',
     'aaaaaaaaaa',
@@ -556,7 +558,7 @@ const STAGES = [
     'sa.a..a.as',
     '..s.pp.s..',
   ] },
-  { name: 'RAIL PORTALS', hint: 'Moving rails · matched portals open a lane to the top', hp: { a: 2, A: 4 }, rails: [{ row: 2, speed: 0.8 }, { row: 4, speed: 1.0, phase: 2 }], portals: [[-6.2, -4.5, 6.2, 2.2], [6.2, -4.5, -6.2, 2.2]], rows: [
+  { name: 'RAIL PORTALS', sub: 'Gliding rails guard the rift — warp behind the line', hint: 'Moving rails · matched portals open a lane to the top', hp: { a: 2, A: 4 }, rails: [{ row: 2, speed: 0.8 }, { row: 4, speed: 1.0, phase: 2 }], portals: [[-6.2, -4.5, 6.2, 2.2], [6.2, -4.5, -6.2, 2.2]], rows: [
     'aaaaaaaaaa',
     'aaAaaaaAaa',
     '..asxsa...',
@@ -565,11 +567,11 @@ const STAGES = [
     '..........',
     'ss.aaaa.ss',
   ] },
-  { name: 'MID-BOSS: SENTINEL', hint: 'Break the four orbiting plates to drop the core shield · dodge the orbs', boss: { hp: 46, plates: 4, plateHp: 2, fire: 4.4, orb: 3.0 }, rows: [
+  { name: 'MID-BOSS: SENTINEL', sub: 'Four orbiting shields guard the Sentinel — dodge its fire', hint: 'Break the four orbiting plates to drop the core shield · dodge the orbs', boss: { hp: 46, plates: 4, plateHp: 2, plateSpeed: 0.8, fire: 4.4, orb: 3.0 }, rows: [
     'aaaassaaaa',
     'a........a',
   ] },
-  { name: 'PULSE GATES', hint: 'Laser gates stand open most of the beat · bank shots off them when they close', hp: { a: 2, A: 4 }, gates: [[-4.1, 4.3, 3.1, 0], [4.1, 4.3, 3.1, 1]], rows: [
+  { name: 'PULSE GATES', sub: 'Laser gates pulse on the beat — slip through or bank', hint: 'Laser gates stand open most of the beat · bank shots off them when they close', hp: { a: 2, A: 4 }, gates: [[-4.1, 4.3, 3.1, 0], [4.1, 4.3, 3.1, 1]], rows: [
     'aAAaaaaAAa',
     'sxssssssxs',
     'aaaaaaaaaa',
@@ -577,7 +579,7 @@ const STAGES = [
     'aaassssaaa',
     'aa.ss.aa.s',
   ] },
-  { name: 'CHAIN REACTOR', hint: 'Explosive pockets tear through the armor around them', hp: { a: 3, A: 4 }, rows: [
+  { name: 'CHAIN REACTOR', sub: 'Volatile cores buried in steel — detonate the reactor chain', hint: 'Explosive pockets tear through the armor around them', hp: { a: 3, A: 4 }, rows: [
     'AAaaAAaaAA',
     'axaaaaaaxa',
     'aaaaAAaaaa',
@@ -585,7 +587,7 @@ const STAGES = [
     'aaaa..aaaa',
     'ss.x..x.ss',
   ] },
-  { name: 'BUMPER WARP', hint: 'Bank off the bumpers into the matching portal', hp: { a: 2, A: 4 }, bumpers: [[-3, -0.6], [3, -0.6]], portals: [[-5.8, -2.8, 5.8, 2.2], [5.8, -2.8, -5.8, 2.2]], rows: [
+  { name: 'BUMPER WARP', sub: 'Ricochet off repulsor bumpers straight into the warp gates', hint: 'Bank off the bumpers into the matching portal', hp: { a: 2, A: 4 }, bumpers: [[-3, -0.6], [3, -0.6]], portals: [[-5.8, -2.8, 5.8, 2.2], [5.8, -2.8, -5.8, 2.2]], rows: [
     'AAaaAAaaAA',
     'sasxssxsas',
     'aaAaaaaAaa',
@@ -593,15 +595,15 @@ const STAGES = [
     'aa..ss..aa',
     'sa..ss..as',
   ] },
-  { name: 'PHASE TILES', hint: 'Phase tiles are solid most of the beat · break one at its bright peak for a bonus', hp: { a: 2, A: 4 }, rows: [
+  { name: 'PHASE TILES', sub: 'Phasing tiles flicker in and out — strike at peak glow', hint: 'Phase tiles are solid most of the beat · break one at its bright peak for a bonus', hp: { a: 2, A: 4 }, rows: [
     'AAaaAAaaAA',
     'hhhhhhhhhh',
     'aaAaaaaAaa',
-    'hshshshshs',
+    'hahshshsah',
     'aaAaaaaAaa',
     'h.hh..hh.h',
   ] },
-  { name: 'CONDUIT CITADEL', hint: 'Two generators shield the keep · rails guard the flanks', hp: { a: 3, A: 4, c: 2 }, rails: [{ row: 5, speed: 0.9 }, { row: 7, speed: 0.9, phase: 3 }], rows: [
+  { name: 'CONDUIT CITADEL', sub: 'Twin conduits fortify the keep behind patrolling flank rails', hint: 'Two generators shield the keep · rails guard the flanks', hp: { a: 3, A: 5, c: 3 }, rails: [{ row: 5, speed: 0.9 }, { row: 7, speed: 0.9, phase: 3 }], rows: [
     'aaAaaaaAaa',
     'aaaaaaaaaa',
     'ssssssssss',
@@ -611,7 +613,7 @@ const STAGES = [
     '..........',
     '.....aAAa.',
   ] },
-  { name: 'GRAVITY VORTEX', hint: 'The gravity well bends every shot that passes it', hp: { a: 3, A: 4 }, well: [0, 1.6], rows: [
+  { name: 'GRAVITY VORTEX', sub: 'A central singularity bends every shot — curve around it', hint: 'The gravity well bends every shot that passes it', hp: { a: 3, A: 4 }, well: [0, 1.6], rows: [
     'AAaaAAaaAA',
     'saAAssAAas',
     'ssxssssxss',
@@ -619,15 +621,15 @@ const STAGES = [
     'aassssssaa',
     'AA......AA',
   ] },
-  { name: 'REGEN PORTALS', hint: 'The vault repairs itself · use the matched warps as shortcuts', hp: { a: 3, A: 4, r: 3 }, portals: [[-6, -3, 6, 2.6], [6, -3, -6, 2.6]], rows: [
+  { name: 'REGEN PORTALS', sub: 'Healing blocks seal fast — warp behind them for knockouts', hint: 'The vault repairs itself · use the matched warps as shortcuts', hp: { a: 3, A: 4, r: 3 }, portals: [[-6, -3, 6, 2.6], [6, -3, -6, 2.6]], rows: [
     'rrAaaaaArr',
     'sarrssrras',
-    'sxssrrssxs',
+    'sxssssssxs',
     'aaaaaaaaaa',
-    'aa.rssr.aa',
+    'aa.ssss.aa',
     'aa.saas.aa',
   ] },
-  { name: 'ORBITAL RING', hint: 'An armored ring orbits an explosive core · snipe the core to blow the whole ring', hp: { a: 4, A: 5 }, orbit: { cx: 0, cy: 4.2, rx: 3.4, ry: 1.6, n: 10, type: 'armored', speed: 0.5, coreHp: 2, ringHp: 2 }, rows: [
+  { name: 'ORBITAL RING', sub: 'Thread the spinning ring — snipe the core to detonate all', hint: 'An armored ring orbits an explosive core · snipe the core to blow the whole ring', hp: { a: 4, A: 5 }, orbit: { cx: 0, cy: 4.2, rx: 3.4, ry: 1.6, n: 10, type: 'armored', speed: 0.5, coreHp: 2, ringHp: 2 }, rows: [
     'AAAAaaAAAA',
     'AAAAaaAAAA',
     'AAa....aAA',
@@ -636,16 +638,16 @@ const STAGES = [
     'A........A',
     'A........A',
   ] },
-  { name: 'GRAND GAUNTLET', hint: 'Everything at once: rails, portals, bumpers, prisms and generators', hp: { a: 3, A: 5, r: 3, c: 2 }, rails: [{ row: 5, speed: 0.8 }], portals: [[-6.2, -4, 6.2, 1.8]], bumpers: [[-2.6, -1], [2.6, -1]], rows: [
+  { name: 'GRAND GAUNTLET', sub: 'Rails, warps, bumpers, prisms, conduits — survive the full arsenal', hint: 'Everything at once: rails, portals, bumpers, prisms and generators', hp: { a: 3, A: 5, r: 3, c: 2 }, rails: [{ row: 5, speed: 0.8 }], portals: [[-6.2, -4, 6.2, 1.8]], bumpers: [[-2.6, -1], [2.6, -1]], rows: [
     'AAAAaaAAAA',
     'spssppssps',
     'AAAAaaAAAA',
     'sx.c..c.xs',
     'AA......AA',
-    '...assa...',
+    '...aaaa...',
     'AA......AA',
   ] },
-  { name: 'FINAL BOSS: ARCH MONOLITH', hint: 'Six shielding plates · Phase 2 restores shields and speeds the pulse · dodge the orbs', hp: { a: 3, A: 4 }, boss: { hp: 72, plates: 6, plateHp: 2, fire: 3.4, orb: 3.6 }, rows: [
+  { name: 'FINAL BOSS: ARCH MONOLITH', sub: 'Six shields guard the Monolith — brace for Phase Two', hint: 'Six shielding plates · Phase 2 restores shields and speeds the pulse · dodge the orbs', hp: { a: 3, A: 4 }, boss: { hp: 72, plates: 6, plateHp: 2, fire: 3.4, orb: 3.6 }, rows: [
     'aaAaaaaAaa',
     'a.a....a.a',
   ] },
@@ -819,7 +821,16 @@ function fairWarpVelocity(b) {
     if (vy < -maxVy) { vy = -maxVy; const sx = vx !== 0 ? Math.sign(vx) : (warp.toX < warp.fromX ? -1 : 1); vx = sx * Math.sqrt(Math.max(0, speed * speed - vy * vy)); }
     if (Math.abs(vx) < speed * 0.38) { const sx = vx !== 0 ? Math.sign(vx) : (warp.toX < warp.fromX ? -1 : 1); vx = sx * speed * 0.38; vy = -Math.sqrt(Math.max(0, speed * speed - vx * vx)); }
   }
-  b.vx = vx; b.vy = vy; normalizeBall(b);
+  // Deterministic Box-Muller Gaussian angular noise via seeded random() breaks exact portal-to-portal loops.
+  const gauss = Math.sqrt(-2 * Math.log(Math.max(1e-7, random()))) * Math.cos(2 * Math.PI * random());
+  const dAng = clamp(gauss * 0.06, -0.18, 0.18);
+  let cs = Math.cos(dAng), sn = Math.sin(dAng);
+  let rvx = vx * cs - vy * sn, rvy = vx * sn + vy * cs;
+  if (rvy < -speed * 0.84 || Math.abs(rvy) < speed * MIN_VY) {
+    sn = -sn;
+    rvx = vx * cs - vy * sn; rvy = vx * sn + vy * cs;
+  }
+  b.vx = rvx; b.vy = rvy; normalizeBall(b);
 }
 // One Multi-ball clone of b, turned by `turn` radians and given its own portal cooldown.
 function splitBall(b, turn, cooldown = 0.2) {
@@ -1239,7 +1250,7 @@ function runTunnelStressTest(steps = 100000, speedMult = 10) {
 // ---- the live game ------------------------------------------------------------
 const world = makeWorld();
 const paddle = world.paddle;
-let stageIndex = 0, lives = START_LIVES, combo = 0, dockTimer = 0, keyVel = 0;
+let stageIndex = 0, lives = START_LIVES, combo = 0, dockTimer = 0, launchLockT = 0, bannerHold = false, keyVel = 0;
 let rawMouse = saved.get('pointerLock', true) !== false, inputMode = 'mouse', _rawExiting = false;
 let frameNo = 0, lastPointerLagFrames = 0, _lagPending = false, _lagFrame = 0, _stepSubsteps = 0, substepsPerFrame = 0;
 const _xHistory = [];                                  // {t, x}: recent paddle positions, for its velocity
@@ -1377,7 +1388,8 @@ canvas.addEventListener('pointerdown', event => {
 // when the first/last button of a chord changes. Each button records its own click edge and held state;
 // mouseup is on window, so a release outside the canvas is never missed.
 const _mouseButtons = new Set();
-function _clearHeldInput() { mouseHeld = false; _mouseButtons.clear(); _held.clear(); _pressed.clear(); _stepPressed.clear(); }
+function _clearInputEdges() { _clicks.clear(); _stepClicks.clear(); _pressed.clear(); _stepPressed.clear(); tapLaunch = false; if (touchId !== null) touchTravel = 999; }
+function _clearHeldInput() { mouseHeld = false; _mouseButtons.clear(); _held.clear(); _clearInputEdges(); }
 canvas.addEventListener('mousedown', event => {
   if (lastDownType !== 'mouse' || event.sourceCapabilities?.firesTouchEvents) return;  // ignore a touch's compatibility mousedown
   _mouseButtons.add(event.button);
@@ -2228,9 +2240,9 @@ function checkSyn() {
     if (!(fresh & (1 << i))) return;
     const el = $('banner');
     el.innerHTML = '<small>SYNERGY!</small><b></b><span></span>';
-    el.querySelector('b').textContent = name; pixelize(el.querySelector('b'));
+    el.querySelector('b').textContent = name;
     el.querySelector('span').textContent = SYNERGY_HINT[i];
-    el.classList.add('syn'); bannerT = 1.9;
+    el.classList.add('syn'); bannerT = 1.9; bannerHold = false;
     callout(`SYNERGY: ${name}!`, FX.pw.F, -6.2);
     attract(pills['y' + i].el, FX.pw.F);
     vfx('synergy', { name });
@@ -3022,22 +3034,24 @@ function loadStage(index) {
   if (world.boss) bossGroup.scale.setScalar(world.boss.maxHits < 30 ? 0.8 : 1);
   holdPaddle();
   serveBall();
-  bannerT = 3.2;
+  launchLockT = 0;
+  bannerT = 2.2; bannerHold = true;
   $('banner').innerHTML = `<small>STAGE ${index + 1} / ${STAGES.length}</small><b></b><span></span>`;
   $('banner').querySelector('b').textContent = STAGES[index].name;
-  pixelize($('banner').querySelector('b'));
-  $('banner').querySelector('span').textContent = STAGES[index].hint;
+  $('banner').querySelector('span').textContent = STAGES[index].sub;
   hooks.stageStart(index);
 }
 
 function serveBall() {
   clearWarpTracks();
+  _clearInputEdges();
   world.balls = [makeBall(world)];
   dockTimer = 0;
   combo = 0;
 }
 
 function launchDocked() {
+  bannerHold = false;
   for (const b of world.balls) if (b.docked) launchBall(world, b);
 }
 
@@ -3066,7 +3080,7 @@ function reset() {
 function stageClear() {
   score += lives * 500;
   vfx('stageClear', { stage: stageIndex });
-  if (stageIndex + 1 < STAGES.length) { clearStagePowers(); loadStage(stageIndex + 1); }
+  if (stageIndex + 1 < STAGES.length) { clearStagePowers(); loadStage(stageIndex + 1); launchLockT = 0.25; }
   else endRound(true, { title: 'MONOLITH SHATTERED', detail: `Score ${formatScore(score)} with ${lives} ${lives === 1 ? 'ball' : 'balls'} to spare` });
 }
 
@@ -3095,10 +3109,12 @@ function update(dt) {
     paddle.x = paddle.prevX = clamp(paddle.x, -paddleMaxX(world), paddleMaxX(world));
   }
 
+  if (launchLockT > 0) launchLockT = Math.max(0, launchLockT - dt);
   const docked = world.balls.some(b => b.docked);
   if (docked) {
     dockTimer += dt;
-    if (wasPressed('action') || (wasClicked(0) && lastDownType !== 'touch') || tapLaunch || dockTimer > AUTO_LAUNCH) { launchDocked(); dockTimer = 0; tapLaunch = false; sound(330, 0.08, 'square', 660, 0.1); }
+    if (launchLockT <= 0 && (wasPressed('action') || (wasClicked(0) && lastDownType !== 'touch') || tapLaunch)) { launchDocked(); dockTimer = 0; tapLaunch = false; sound(330, 0.08, 'square', 660, 0.1); }
+    else if (launchLockT > 0) tapLaunch = false;
   } else if (weapon) {
     weaponCd -= dt;
     if (weaponCd <= 0 && (isHeld('action') || mouseHeld || _auto)) tryFireWeapon();
@@ -3138,6 +3154,7 @@ function update(dt) {
     frenzyT = 0;
     if (lives <= 0) return endRound(false, { detail: `Score ${formatScore(score)} · Stage ${stageIndex + 1} ${STAGES[stageIndex].name}` });
     serveBall();
+    launchLockT = 0.25;
   }
   if (bricksLeft(world) === 0) stageClear();
 }
@@ -3471,7 +3488,8 @@ function draw(dt) {
   const cursor = state === 'playing' ? 'none' : '';
   if (cursor !== _cursor) { _cursor = cursor; document.body.style.cursor = cursor; canvas.style.cursor = cursor; }
 
-  bannerT = Math.max(0, bannerT - (playing ? dt : 0));
+  if (!world.balls.some(b => b.docked)) bannerHold = false;
+  if (!bannerHold) bannerT = Math.max(0, bannerT - (playing ? dt : 0));
   setUI('banner', 'show', bannerT > 0 && playing);
   setUI('stage', 'text', `${stageIndex + 1}/${STAGES.length} · ${STAGES[stageIndex].name}`);
   setUI('lives', 'text', String(Math.max(0, lives)));
@@ -3694,6 +3712,16 @@ window.__ARCHANOID__ = Object.freeze({
     return { stage: start + 1, name: STAGES[start].name, cleared: stageIndex !== start || state === 'won', seconds: +t.toFixed(1), ballsLost: lost, maxFinisherPhase: maxPhase, lockAt, overdriveAt, brittleGold: brittle, bricksRemaining: bricksLeft(world) };
   },
   get stageName() { return STAGES[stageIndex].name; },
+  get stageSub() { return STAGES[stageIndex].sub; },
+  // Test helper: advance pure simulation without autopilot auto-launch, for no-auto-launch & stage-transition tests.
+  stepSim(seconds = 1) {
+    const n = Math.max(1, Math.round(seconds / STEP));
+    for (let i = 0; i < n && state === 'playing'; i++) {
+      _inStep = true; update(STEP); _inStep = false;
+      _stepPressed.clear(); _stepClicks.clear();
+    }
+    return { stage: stageIndex + 1, docked: world.balls.some(b => b.docked), balls: world.balls.length, launchLockT };
+  },
   hooks,                                               // set hooks.vfx = (name, data) => {} to see or add to every effect trigger
   VFX,                                                 // the named power effects themselves; replace an entry to restyle it
   get activePowerups() {

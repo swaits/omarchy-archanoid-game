@@ -272,16 +272,17 @@ async function rf2WarpCooldownTests() {
   await freshRound(21);
 
   // 20a. Gravity Slam while the only flying ball is mid-portal: refuse, spend nothing, keep the exit path.
-  const warpSlam = await evaluate(`(() => {
-    const a = window.__ARCHANOID__, t = window.__t;
-    const run = fire => {
+  const runWarpSlam = async fire => {
+    await freshRound(21);
+    return evaluate(`(() => {
+      const a = window.__ARCHANOID__, t = window.__t;
       a.jumpToStage(5);
       const p = a.portals[0];
       a.placeTestBall(p.ax, p.ay, 1, -6);
       t.step(0.05);
       const warping = a.balls[0]?.warping === true;
       let fired = null, state = null, cd = null, ready = null;
-      if (fire) {
+      if (${fire}) {
         t.give('B');
         fired = a.fireRightPower();
         state = a.balls[0];
@@ -290,10 +291,9 @@ async function rf2WarpCooldownTests() {
       let n = 0; while (a.balls[0]?.warping && n++ < 40) t.step(0.05);
       const e = a.balls[0];
       return { warping, fired, cd, ready, state, exit: { vx: e.vx, vy: e.vy, speed: e.speed, charged: e.charged ?? 0, slamT: e.slamT ?? 0 } };
-    };
-    const ctrl = run(false), hit = run(true);
-    return { ctrl, hit };
-  })()`);
+    })()`);
+  };
+  const warpSlam = { ctrl: await runWarpSlam(false), hit: await runWarpSlam(true) };
   check('Gravity Slam refuses a ball in portal transit (returns false)', warpSlam.hit.warping === true && warpSlam.hit.fired === false, `warping=${warpSlam.hit.warping} fired=${warpSlam.hit.fired}`);
   check('Gravity Slam refused mid-warp spends 0 cooldown and stays ready', warpSlam.hit.cd === 0 && warpSlam.hit.ready === true, `cd=${warpSlam.hit.cd} ready=${warpSlam.hit.ready}`);
   check('Gravity Slam refused mid-warp leaves the ball uncharged', !warpSlam.hit.state?.charged && !(warpSlam.hit.state?.slamT > 0), `charged=${warpSlam.hit.state?.charged} slamT=${warpSlam.hit.state?.slamT}`);
@@ -1124,6 +1124,191 @@ try {
     `frames=${novaTransit.during.length} syn=${JSON.stringify(novaTransit.during.map(d => d.syn))}`);
   check('CLUSTER NOVA does not re-announce when the ball leaves the portal', novaTransit.after === novaTransit.before && novaTransit.activeAfter === true,
     `before=${novaTransit.before} after=${novaTransit.after} activeAfter=${novaTransit.activeAfter}`);
+
+  // ---------- 24. Portal Gaussian exit noise + loop-escape + determinism ----------
+  section('24. Portal Gaussian exit noise breaks exact loops deterministically');
+  const samplePortalExits = async seed => {
+    await freshRound(seed);
+    return evaluate(`(() => {
+      const a = window.__ARCHANOID__, t = window.__t;
+      a.jumpToStage(5);
+      const p = a.portals[0];
+      const baseAngle = Math.atan2(5, 3); // entry direction (vx=3, vy=5)
+      const exits = [];
+      for (let i = 0; i < 12; i++) {
+        a.placeTestBall(p.ax, p.ay, 3, 5);
+        let n = 0;
+        t.step(0.05);
+        while (a.balls[0]?.warping && n++ < 40) t.step(0.05);
+        const b = a.balls[0];
+        const ang = Math.atan2(b.vy, b.vx);
+        let diff = ang - baseAngle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        exits.push({ vx: b.vx, vy: b.vy, speed: b.speed, mag: Math.hypot(b.vx, b.vy), ang, diff, minVyOk: Math.abs(b.vy) >= b.speed * 0.25 - 1e-6 });
+      }
+      // Also aim directly along the exact portal-to-portal line (exit mouth -> other portal mouth)
+      const dx = p.ax - p.bx, dy = p.ay - p.by;
+      const loopAngles = [];
+      for (let i = 0; i < 6; i++) {
+        a.placeTestBall(p.ax, p.ay, dx, dy);
+        t.step(0.05);
+        let n = 0; while (a.balls[0]?.warping && n++ < 40) t.step(0.05);
+        const b = a.balls[0];
+        loopAngles.push(Math.atan2(b.vy, b.vx));
+      }
+      return { exits, loopAngles };
+    })()`);
+  };
+  const g1 = await samplePortalExits(42);
+  const g2 = await samplePortalExits(42);
+  const distinctExits = new Set(g1.exits.map(e => e.ang.toFixed(5))).size;
+  const maxDiff = Math.max(...g1.exits.map(e => Math.abs(e.diff)));
+  const minDiff = Math.min(...g1.exits.map(e => Math.abs(e.diff)));
+  const speedsOk = g1.exits.every(e => Math.abs(e.mag - e.speed) < 1e-5 && e.minVyOk);
+  const distinctLoop = new Set(g1.loopAngles.map(a => a.toFixed(5))).size;
+  const detOk = g1.exits.every((e, i) => Math.abs(e.vx - g2.exits[i].vx) < 1e-12 && Math.abs(e.vy - g2.exits[i].vy) < 1e-12);
+  check('Gaussian exit noise varies exit angles across identical portal entries (clamped <=0.18 rad)',
+    distinctExits >= 8 && maxDiff > 0.01 && maxDiff <= 0.181 && speedsOk,
+    `distinct=${distinctExits}/12 max|dAng|=${maxDiff.toFixed(4)} min|dAng|=${minDiff.toFixed(4)} speedsOk=${speedsOk}`);
+  check('direct portal-to-portal loop trajectory diverges on exit (breaks exact periodic loop)',
+    distinctLoop >= 4, `distinctLoopAngles=${distinctLoop}/6`);
+  check('portal Gaussian exit noise is 100% deterministic for the same #seed', detOk, `matched=${detOk}`);
+
+  // ---------- 25. No auto-launch & no stage-transition instant-release ----------
+  section('25. Never auto-launch docked ball & no stage-transition instant-release');
+  await freshRound(41);
+  const noAuto = await evaluate(`(() => {
+    const a = window.__ARCHANOID__;
+    const before = { docked: !!a.balls[0]?.docked, vy: a.balls[0]?.vy ?? null };
+    const sim = a.stepSim(5.0);
+    const after = { docked: !!a.balls[0]?.docked, vy: a.balls[0]?.vy ?? null, bannerShow: document.getElementById('banner').classList.contains('show') };
+    return { before, sim, after };
+  })()`);
+  check('docked ball on Stage 1 does NOT auto-launch after 5 simulated seconds with no input',
+    noAuto.before.docked === true && noAuto.after.docked === true && noAuto.after.vy === 0,
+    JSON.stringify(noAuto));
+  check('stage banner remains visible while ball stays docked at stage start',
+    noAuto.after.bannerShow === true, `bannerShow=${noAuto.after.bannerShow}`);
+
+  // 25b. Holding LMB while clearing the last brick of Stage 1 must NOT instant-launch Stage 2's ball.
+  await freshRound(42);
+  const r25 = await canvasRect();
+  const setup25 = await evaluate(`(() => {
+    const a = window.__ARCHANOID__, t = window.__t;
+    t.launch();
+    a.keepBricks(1);
+    t.give('L', 'L'); // tier 2 Twin Laser includes a center barrel (x = paddleX)
+    const br = a.bricks.find(b => b.type !== 'gold' && b.type !== 'gate');
+    return { br, stage: a.stage, bricks: a.bricksRemaining };
+  })()`);
+  // Aim paddle directly under the last brick so the center laser barrel destroys it while LMB is held.
+  const aimFrac = await evaluate(`(() => {
+    const a = window.__ARCHANOID__;
+    const maxX = a.arenaHalfW - a.paddleHalfW;
+    const t = (${setup25.br.x} + maxX) / (2 * maxX);
+    return 0.09 + Math.max(0, Math.min(1, t)) * 0.82;
+  })()`);
+  const holdX = r25.left + r25.width * aimFrac, holdY = r25.top + r25.height * 0.5;
+  await mouseMove(holdX, holdY);
+  await sleep(80);
+  await mouseDown(holdX, holdY, 'left', 1);
+  await waitFor(`window.__ARCHANOID__.stage === 2`, 6000, 'stage 2 after holding LMB laser').catch(() => {});
+  await sleep(600); // stay holding LMB well past the 0.25s post-load lockout
+  const whileHolding = await evaluate(`(() => {
+    const a = window.__ARCHANOID__;
+    return { stage: a.stage, mouseHeld: a.mouseHeld, docked: !!a.balls[0]?.docked, vy: a.balls[0]?.vy ?? null };
+  })()`);
+  await mouseUp(holdX, holdY, 'left', 0);
+  await sleep(120);
+  const afterRelease = await evaluate(`({ stage: window.__ARCHANOID__.stage, mouseHeld: window.__ARCHANOID__.mouseHeld, docked: !!window.__ARCHANOID__.balls[0]?.docked })`);
+  await mouseClick(holdX, holdY);
+  await waitFor(`window.__ARCHANOID__.balls[0]?.docked === false`, 2000, 'fresh click launches stage 2 ball').catch(() => {});
+  const afterFreshClick = await evaluate(`({ stage: window.__ARCHANOID__.stage, docked: !!window.__ARCHANOID__.balls[0]?.docked, vy: window.__ARCHANOID__.balls[0]?.vy ?? 0 })`);
+  check('holding LMB while clearing last brick advances to Stage 2 with ball STILL docked',
+    whileHolding.stage === 2 && whileHolding.mouseHeld === true && whileHolding.docked === true && whileHolding.vy === 0,
+    JSON.stringify(whileHolding));
+  check('releasing LMB after stage transition keeps ball docked',
+    afterRelease.stage === 2 && afterRelease.mouseHeld === false && afterRelease.docked === true,
+    JSON.stringify(afterRelease));
+  check('fresh click after releasing LMB cleanly launches Stage 2 ball',
+    afterFreshClick.stage === 2 && afterFreshClick.docked === false && afterFreshClick.vy !== 0,
+    JSON.stringify(afterFreshClick));
+
+  // ---------- 26. Level banner font, 20 thematic subtitles, fade after launch, desktop+mobile readability ----------
+  section('26. Level banner display font, 20 thematic subtitles, and desktop/mobile readability');
+  await freshRound(43);
+  const bannerAudit = await evaluate(`(() => {
+    const a = window.__ARCHANOID__;
+    const subs = new Set(), rows = [];
+    let pixelCount = 0;
+    for (let s = 1; s <= a.stageCount; s++) {
+      a.jumpToStage(s);
+      const b = document.getElementById('banner');
+      const titleEl = b.querySelector('b');
+      const subEl = b.querySelector('span');
+      pixelCount += b.querySelectorAll('svg.px').length;
+      const sub = subEl ? subEl.textContent.trim() : '';
+      const words = sub ? sub.split(/\\s+/).length : 0;
+      subs.add(sub);
+      rows.push({ s, name: titleEl?.textContent?.trim(), sub, apiSub: a.stageSub, words, font: titleEl ? getComputedStyle(titleEl).fontFamily : '' });
+    }
+    return { count: rows.length, distinctSubs: subs.size, pixelCount, allMatch: rows.every(r => r.sub && r.sub === r.apiSub && r.words >= 4 && r.words <= 14), font: rows[0]?.font || '' };
+  })()`);
+  check('level banner uses clean display font (0 svg.px pixel glyphs across all 20 stages)',
+    bannerAudit.pixelCount === 0 && !/JetBrainsMono/i.test(bannerAudit.font),
+    `svg.px=${bannerAudit.pixelCount} font=${bannerAudit.font}`);
+  check('all 20 stages have distinct, punchy thematic subtitles rendered in #banner',
+    bannerAudit.count === 20 && bannerAudit.distinctSubs === 20 && bannerAudit.allMatch,
+    `count=${bannerAudit.count} distinct=${bannerAudit.distinctSubs} allMatch=${bannerAudit.allMatch}`);
+
+  // Verify banner fades cleanly ~2.5s after launching the ball
+  await evaluate(`window.__ARCHANOID__.jumpToStage(1)`);
+  await sleep(120);
+  const bannerDocked = await evaluate(`document.getElementById('banner').classList.contains('show')`);
+  const r26 = await canvasRect();
+  await mouseClick(r26.left + r26.width / 2, r26.top + r26.height / 2);
+  await waitFor(`window.__ARCHANOID__.balls[0]?.docked === false`, 2000, 'ball launched for banner fade').catch(() => {});
+  await waitFor(`!document.getElementById('banner').classList.contains('show')`, 4500, 'banner faded after launch').catch(() => {});
+  const bannerAfterLaunch = await evaluate(`document.getElementById('banner').classList.contains('show')`);
+  check('stage banner stays shown while docked and fades cleanly after launch',
+    bannerDocked === true && bannerAfterLaunch === false,
+    `docked=${bannerDocked} afterLaunch=${bannerAfterLaunch}`);
+
+  // Reach: banner readability at desktop (1280x800) and mobile (375x812) widths on longest titles/subtitles
+  for (const [label, vw, vh, mobile] of [['desktop 1280x800', 1280, 800, false], ['mobile 375x812', 375, 812, true]]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: vw, height: vh, deviceScaleFactor: 1, mobile }, sessionId);
+    await evaluate(`window.dispatchEvent(new Event('resize'))`);
+    await sleep(120);
+    for (const stg of [19, 20]) {
+      await evaluate(`window.__ARCHANOID__.jumpToStage(${stg})`);
+      await sleep(120);
+      const box = await evaluate(`(() => {
+        const b = document.getElementById('banner');
+        const r = b.getBoundingClientRect();
+        const title = b.querySelector('b'), sub = b.querySelector('span');
+        const tr = title.getBoundingClientRect(), sr = sub.getBoundingClientRect();
+        return {
+          show: b.classList.contains('show'),
+          px: b.querySelectorAll('svg.px').length,
+          left: +r.left.toFixed(1), right: +r.right.toFixed(1), top: +r.top.toFixed(1), bottom: +r.bottom.toFixed(1),
+          w: +r.width.toFixed(1), h: +r.height.toFixed(1),
+          overflowX: b.scrollWidth - b.clientWidth,
+          titlePx: parseFloat(getComputedStyle(title).fontSize),
+          subPx: parseFloat(getComputedStyle(sub).fontSize),
+          titleW: +tr.width.toFixed(1), subW: +sr.width.toFixed(1),
+          vw: window.innerWidth, vh: window.innerHeight,
+        };
+      })()`);
+      const ok = box.show && box.px === 0 && box.w > 0 && box.h > 0 &&
+        box.left >= 0 && box.right <= box.vw + 0.5 && box.top >= 0 && box.bottom <= box.vh + 0.5 &&
+        box.overflowX <= 1 && box.titlePx >= 18 && box.subPx >= 12;
+      check(`banner readable & fits viewport on stage ${stg} at ${label}`, ok, JSON.stringify(box));
+    }
+  }
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }, sessionId);
+  await evaluate(`window.dispatchEvent(new Event('resize'))`);
+  await sleep(100);
 
   // ---------- 9. reach: 50 seeded runs ----------
   section('9. Reach: 50 seeded deterministic runs (#seed=1..50)');
