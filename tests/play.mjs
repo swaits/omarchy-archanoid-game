@@ -604,6 +604,8 @@ try {
   await mouseUp(b2.hx, b2.hy, 'left', 0);
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'z', code: 'KeyZ', nativeVirtualKeyCode: 90, windowsVirtualKeyCode: 90 }, sessionId);
   check('tab hidden clears held mouse + keyboard and pauses', hidden.mouse === false && Array.isArray(hidden.buttons) && hidden.buttons.length === 0 && Array.isArray(hidden.keys) && hidden.keys.length === 0 && hidden.screen === 'paused', JSON.stringify(hidden));
+  const hiddenRestored = await evaluate(`(() => { delete document.hidden; return { hidden: document.hidden }; })()`);
+  check('tab-hidden override restored for later tests', hiddenRestored.hidden === false, JSON.stringify(hiddenRestored));
 
   const b3 = await holdMouseAndKey(102);
   const hadLock = await evaluate(`document.pointerLockElement === document.querySelector('canvas')`);
@@ -1045,6 +1047,73 @@ try {
     check(`stage ${s} bricks: diagonal scale positive and translation matches the live brick`, checked > 0 && fresh === checked, `fresh=${fresh}/${checked}`);
   }
   console.log(`  REACH measured: ${RF3_STAGES.length}/${RF3_STAGES.length} portal stages, ${rf3MidFrames} mid-warp frames, ${rf3Matrices} brick matrices checked, ${rf3Fresh} verified as freshly written (${rf3Frames} rendered frames sampled)`);
+
+  // ---------- 22. Multi-ball caught while its only ball is inside a portal ----------
+  section('22. Multi-ball caught mid-portal keeps its split');
+  await freshRound(31);
+  const splitWarp = await evaluate(`(() => {
+    const a = window.__ARCHANOID__, t = window.__t;
+    a.jumpToStage(5);
+    const p = a.portals[0];
+    a.placeTestBall(p.ax, p.ay, 1, -6);                      // the sole ball enters a portal
+    t.step(0.05);
+    const before = { n: a.balls.length, warping: a.balls.length === 1 && a.balls[0].warping === true };
+    t.give('M');                                             // caught during the 0.20s transit
+    const afterPickup = a.balls.length;
+    let n = 0;
+    while (a.balls.some(b => b.warping) && n++ < 40) t.step(0.05);
+    const exited = !a.balls.some(b => b.warping);
+    const post = a.balls.map(b => ({ warping: b.warping, speedOk: Math.hypot(b.vx, b.vy) > 0, warpCd: b.warpCd, docked: b.docked }));
+    t.step(0.05);                                            // one more frame: nothing may re-enter the exit mouth
+    return { before, afterPickup, count: a.balls.length, exited, post, reentered: a.balls.some(b => b.warping) };
+  })()`);
+  check('Multi-ball caught while the only ball is mid-portal still splits (1 ball -> 3)',
+    splitWarp.before.warping && splitWarp.afterPickup === 1 && splitWarp.exited && splitWarp.count === 3,
+    `warping=${splitWarp.before.warping} before=${splitWarp.before.n} afterPickup=${splitWarp.afterPickup} afterExit=${splitWarp.count}`);
+  check('mid-portal Multi-ball clones exit unwarped with real speed and a portal cooldown',
+    splitWarp.count === 3 && splitWarp.post.every(b => !b.warping && b.speedOk && b.warpCd > 0),
+    JSON.stringify(splitWarp.post));
+  check('mid-portal Multi-ball clones do not re-enter the exit portal on the next frame', splitWarp.reentered === false, `reentered=${splitWarp.reentered}`);
+
+  // ---------- 23. CLUSTER NOVA must not flicker off/on across a portal transit ----------
+  section('23. CLUSTER NOVA stays lit across a portal transit (no repeated celebration)');
+  await freshRound(32);
+  const novaTransit = await evaluate(`new Promise(resolve => {
+    const a = window.__ARCHANOID__, t = window.__t;
+    a.jumpToStage(5);
+    const p = a.portals[0];
+    a.placeTestBall(-3.0, -1.0, 1, -4, 0);                   // one flying ball
+    t.give('M');                                             // split to three
+    t.give('N');                                             // Nova equipped
+    a.dockBallsExcept(2);                                    // exactly two flying: CLUSTER NOVA's predicate
+    const out = { during: [], frames: 0, phase: 0, before: 0, after: 0 };
+    const tick = () => {
+      out.frames++;
+      if (out.phase === 0 && out.frames >= 6) {               // let a few real frames announce it once
+        out.flying = a.balls.filter(b => !b.docked).length;
+        out.activeBefore = a.synergies.includes('CLUSTER NOVA');
+        out.before = t.count('synergy');
+        a.placeTestBall(p.ax, p.ay, 1, -6, 0);                // ball 0 takes the portal
+        out.phase = 1;
+      } else if (out.phase === 1) {
+        const b = a.balls[0];
+        if (b?.warping) out.during.push({ syn: a.synergies.includes('CLUSTER NOVA'), ev: t.count('synergy') });
+        else if (out.during.length) out.phase = 2;
+      } else if (out.phase >= 2) {
+        out.after = t.count('synergy');
+        out.activeAfter = a.synergies.includes('CLUSTER NOVA');
+        if (out.phase++ >= 4) return resolve(out);
+      }
+      if (out.frames < 300) requestAnimationFrame(tick); else resolve(out);
+    };
+    requestAnimationFrame(tick);
+  })`, { awaitPromise: true, timeoutMs: 20000 });
+  check('setup: Nova lit with exactly two flying balls before the transit', novaTransit.flying === 2 && novaTransit.activeBefore === true && novaTransit.before >= 1,
+    `flying=${novaTransit.flying} active=${novaTransit.activeBefore} announcements=${novaTransit.before}`);
+  check('CLUSTER NOVA stays lit while one of its two balls is mid-portal', novaTransit.during.length >= 3 && novaTransit.during.every(d => d.syn === true),
+    `frames=${novaTransit.during.length} syn=${JSON.stringify(novaTransit.during.map(d => d.syn))}`);
+  check('CLUSTER NOVA does not re-announce when the ball leaves the portal', novaTransit.after === novaTransit.before && novaTransit.activeAfter === true,
+    `before=${novaTransit.before} after=${novaTransit.after} activeAfter=${novaTransit.activeAfter}`);
 
   // ---------- 9. reach: 50 seeded runs ----------
   section('9. Reach: 50 seeded deterministic runs (#seed=1..50)');
