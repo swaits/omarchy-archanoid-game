@@ -458,6 +458,66 @@ try {
   }
   check('pair 0 colour !== pair 1 colour', !!pairColor[0] && !!pairColor[1] && pairColor[0] !== pairColor[1], JSON.stringify(pairColor));
 
+  // ---------- 10b. Tron portal transit + Stage 5 fairness ----------
+  section('10b. Tron portal transit + Stage 5 fairness');
+  await freshRound(21);
+  const s5fair = await evaluate(`(() => { const a = window.__ARCHANOID__; a.jumpToStage(5);
+    const portals = a.portals, bricks = a.bricks;
+    const mouths = portals.flatMap(p => [[p.ax, p.ay], [p.bx, p.by]]);
+    const minY = Math.min(...mouths.map(m => m[1]));
+    const overlaps = mouths.filter(([x, y]) => bricks.some(b => Math.abs(x - b.x) < 0.7 + 0.55 && Math.abs(y - b.y) < 0.25 + 0.55)).length;
+    return { portals, minY, overlaps, mouths, brickCount: bricks.length }; })()`);
+  check('stage 5 portals sit at a fair height (minY >= -2.5)', s5fair.minY >= -2.5, `minY=${s5fair.minY} mouths=${JSON.stringify(s5fair.mouths)}`);
+  check('stage 5 has both cyan and magenta pairs', s5fair.portals.length === 2 && new Set(s5fair.portals.map(p => p.pair)).size === 2 && new Set(s5fair.portals.map(p => p.color)).size === 2, JSON.stringify(s5fair.portals));
+  check('stage 5 portals have zero overlaps with bricks', s5fair.overlaps === 0, `overlaps=${s5fair.overlaps} bricks=${s5fair.brickCount}`);
+  // visual transit: enter pair 0, observe warping + a live Tron track mid-transit
+  const warpVis = await evaluate(`(() => { const a = window.__ARCHANOID__, t = window.__t; a.jumpToStage(5); const p = a.portals[0];
+    const before = a.vfxStats.triggers.portalTrack;
+    a.placeTestBall(p.ax, p.ay, 1, -6); t.step(0.05);
+    return { before, after: a.vfxStats.triggers.portalTrack, ball: a.balls[0], expected: { x: p.bx, y: p.by } }; })()`);
+  await sleep(80);
+  const warpVis2 = await evaluate(`({ warping: window.__ARCHANOID__.balls[0]?.warping, warpTracks: window.__ARCHANOID__.vfxStats.warpTracks, portalTrack: window.__ARCHANOID__.vfxStats.triggers.portalTrack, ball: window.__ARCHANOID__.balls[0] })`);
+  check('entering a portal triggers Tron transit (warping during transit)', warpVis.ball.warping === true || warpVis2.warping === true, `stepped=${JSON.stringify(warpVis.ball)} live=${JSON.stringify(warpVis2.ball)}`);
+  check('Tron track is visible during transit (warpTracks >= 1)', warpVis2.warpTracks >= 1, `warpTracks=${warpVis2.warpTracks}`);
+  check('portalTrack trigger increments on entry', warpVis.after === warpVis.before + 1 && warpVis2.portalTrack === warpVis.after, `portalTrack ${warpVis.before} -> ${warpVis.after}`);
+  // timing + colour-matched exit: one synchronous in-page loop, so no rAF time leaks into the measure
+  const warpTime = await evaluate(`(() => { const a = window.__ARCHANOID__, t = window.__t; a.jumpToStage(5); const p = a.portals[1];
+    a.placeTestBall(p.ax, p.ay, 1, -10);
+    let elapsed = 0, saw = false;
+    for (let i = 0; i < 20 && elapsed < 0.6; i++) { t.step(0.05); elapsed += 0.05; if (a.balls[0]?.warping) saw = true; if (saw && !a.balls[0]?.warping) break; }
+    const b = a.balls[0];
+    return { saw, elapsed: +elapsed.toFixed(3), ball: b, dist: Math.hypot(b.x - p.bx, b.y - p.by), speedOk: Math.abs(Math.hypot(b.vx, b.vy) - b.speed) < 0.01, fairDown: b.vy >= -0.85 * b.speed }; })()`);
+  check('Tron transit completes within 0.14-0.35s', warpTime.saw && warpTime.elapsed >= 0.14 && warpTime.elapsed <= 0.35, `elapsed=${warpTime.elapsed}s saw=${warpTime.saw}`);
+  check('ball emerges at the colour-matched exit mouth (warping=false)', warpTime.ball.warping === false && warpTime.dist < 1.1, `dist=${warpTime.dist.toFixed(3)} ball=${JSON.stringify(warpTime.ball)}`);
+  check('portal exit is fair (steep downward ambush capped, speed preserved)', warpTime.fairDown && warpTime.speedOk, `vy=${warpTime.ball.vy.toFixed(2)} speed=${warpTime.ball.speed.toFixed(2)}`);
+  // reach: every portal stage builds in-bounds Tron polylines, zero brick overlaps, no lost balls over repeated warps
+  for (const s of [5, 9, 13, 17, 19]) {
+    const audit = await evaluate(`(() => { const a = window.__ARCHANOID__, t = window.__t; a.jumpToStage(${s});
+      const portals = a.portals, bricks = a.bricks;
+      const mouths = portals.flatMap(p => [[p.ax, p.ay], [p.bx, p.by]]);
+      const overlaps = mouths.filter(([x, y]) => bricks.some(b => Math.abs(x - b.x) < 0.7 + 0.55 && Math.abs(y - b.y) < 0.25 + 0.55)).length;
+      let inBounds = true, segOk = true;
+      for (const p of portals) for (const [x0, y0, x1, y1] of [[p.ax, p.ay, p.bx, p.by], [p.bx, p.by, p.ax, p.ay]]) {
+        const path = a.tronPath(x0, y0, x1, y1);
+        if (path.length < 4 || path.length > 7) segOk = false;
+        if (!path.every(pt => Math.abs(pt.x) < 8 && Math.abs(pt.y) < 10.5)) inBounds = false;
+      }
+      let warps = 0, lost = 0;
+      for (const p of portals) { a.placeTestBall(p.ax, p.ay, 1, -4); t.step(0.35); if (!a.balls.length) lost++; else if (!a.balls[0].warping) warps++; a.placeTestBall(p.bx, p.by, -1, 4); t.step(0.35); if (!a.balls.length) lost++; else if (!a.balls[0].warping) warps++; }
+      return { overlaps, inBounds, segOk, warps, lost, pairs: portals.length, balls: a.balls.length }; })()`);
+    check(`stage ${s} Tron paths in-bounds, zero overlaps, no lost balls`, audit.overlaps === 0 && audit.inBounds && audit.segOk && audit.lost === 0 && audit.balls >= 1, JSON.stringify(audit));
+  }
+  await evaluate(`window.__ARCHANOID__.jumpToStage(5)`);
+  await sleep(500);
+  const dcIdle = await evaluate(`window.__ARCHANOID__.vfxStats.drawCalls`);
+  await sleep(120);
+  const dcIdle2 = await evaluate(`window.__ARCHANOID__.vfxStats.drawCalls`);
+  const dcWarp = await evaluate(`(() => { const a = window.__ARCHANOID__, t = window.__t; a.jumpToStage(5); const p = a.portals[0]; a.placeTestBall(p.ax, p.ay, 1, -4); t.step(0.05); return a.balls[0]?.warping; })()`);
+  await sleep(80);
+  const dcActive = await evaluate(`({ calls: window.__ARCHANOID__.vfxStats.drawCalls, tracks: window.__ARCHANOID__.vfxStats.warpTracks })`);
+  console.log(`  INFO draw calls idle=${dcIdle}/${dcIdle2} activeWarp=${dcActive.calls} (delta active-idle=${dcActive.calls - dcIdle2}, tracks=${dcActive.tracks})`);
+  check('idle draw-call overhead from Tron pool is <= 2 (hidden pooled meshes)', Math.abs(dcIdle2 - dcIdle) <= 2 && dcActive.tracks >= 1, `idle=${dcIdle}->${dcIdle2} active=${dcActive.calls} tracks=${dcActive.tracks} warping=${dcWarp}`);
+
   // ---------- 11. earned 3-button slots ----------
   section('11. Earned LMB/MMB/RMB superpower slots');
   await freshRound(7);
