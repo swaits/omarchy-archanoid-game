@@ -45,7 +45,7 @@ function findThree(dir) {
 }
 function startServer(dir) {
   const three = findThree(dir);
-  const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json' };
+  const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.mjs': 'application/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json' };
   const server = http.createServer((req, res) => {
     try {
       const u = new URL(req.url, 'http://127.0.0.1');
@@ -57,11 +57,11 @@ function startServer(dir) {
       }
       if (p.endsWith('three.min.js')) {
         if (!three) { res.writeHead(404); return res.end('three.min.js not found'); }
-        res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' });
+        res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' });
         return fs.createReadStream(three).pipe(res);
       }
       if (p === '/' || p === '/game/') p = '/index.html';
-      if (p === '/game/index.html') p = '/index.html';
+      else if (p.startsWith('/game/')) p = p.slice('/game'.length);
       const file = path.join(dir, p);
       if (!file.startsWith(dir) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end('not found: ' + p); }
       res.writeHead(200, { 'content-type': mime[path.extname(file)] || 'application/octet-stream' });

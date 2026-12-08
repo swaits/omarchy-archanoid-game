@@ -1,18 +1,15 @@
 #!/usr/bin/env node
 // Headless deterministic "perfect player" balance simulator for Archanoid.
-// Executes the real <script type="module"> logic from index.html in an isolated
-// Node vm context per seed with lightweight THREE + DOM stubs (zero edits to index.html).
+// Imports the real ES modules from src/ directly in Node with lightweight THREE + DOM stubs.
 
-import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { performance as nodePerf } from 'node:perf_hooks';
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
+import { createGame } from '../src/main.js';
 
 const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const INDEX_PATH = path.resolve(__dirname, '../index.html');
 
 export const TARGETS = [
   { stage: 1,  name: 'LAUNCH BAY',                target: 40,  lo: 35,  hi: 48  },
@@ -413,103 +410,6 @@ function createDomStub() {
   };
 }
 
-// ---- Extract and compile real index.html module script once ----
-// Compiled as a strict Function factory so every seed runs in a 100% fresh isolated
-// lexical scope with its own seeded Math/performance/DOM/THREE/world and native V8 speed.
-let _compiledFactory = null;
-function getCompiledFactory() {
-  if (_compiledFactory) return _compiledFactory;
-  const html = fs.readFileSync(INDEX_PATH, 'utf8');
-  const match = html.match(/<script\s+type="module">([\s\S]*?)<\/script>/);
-  if (!match) throw new Error(`Could not locate <script type="module"> in ${INDEX_PATH}`);
-  let src = match[1];
-  // Strip any ES module import statements if present
-  src = src.replace(/^\s*import\s+[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '');
-  // Route Math.random() inside the in-memory copy to our per-seed deterministic PRNG
-  // without touching or shadowing the global Math object (preserves V8 Math intrinsics!).
-  src = src.replace(/\bMath\.random\b/g, '__rand');
-  const bridge = `
-return {
-  STEP,
-  STAGES,
-  ARENA_HALF_W,
-  ARENA_HALF_H,
-  BALL_RADIUS,
-  PADDLE_Y,
-  PADDLE_HALF_W,
-  PADDLE_HALF_H,
-  MAX_BOUNCE,
-  MAX_ANGLE,
-  BARRIER_Y,
-  CAPSULE_FALL,
-  HAZARDS,
-  WEAPON_CD,
-  RIGHT_CD,
-  MID_CD,
-  world,
-  paddle,
-  capsules,
-  missiles,
-  update,
-  loadStage,
-  startRound,
-  reset,
-  serveBall,
-  launchDocked,
-  setPaddleX,
-  holdPaddle,
-  paddleMaxX,
-  fireRight,
-  fireMid,
-  tryFireWeapon,
-  bricksLeft,
-  nearestBrick,
-  get state() { return state; },
-  get stageIndex() { return stageIndex; },
-  get lives() { return lives; },
-  get score() { return score; },
-  get combo() { return combo; },
-  get weapon() { return weapon; },
-  get weaponTier() { return weaponTier; },
-  get weaponCd() { return weaponCd; },
-  get rightPow() { return rightPow; },
-  get rightCd() { return rightCd; },
-  get midPow() { return midPow; },
-  get midCd() { return midCd; },
-  get expandTier() { return expandTier; },
-  get shrinkT() { return shrinkT; },
-  get frenzyT() { return frenzyT; },
-  get synMask() { return synMask; },
-  get finisherPhase() { return finisherPhase; },
-  get stalledT() { return stalledT; },
-  get sinceKill() { return sinceKill; },
-  get gameTime() { return gameTime; },
-  setMouseHeld(v) { mouseHeld = !!v; },
-  resetClean(seed) {
-    _seed = Number(seed) >>> 0;
-    gameTime = 0;
-    mouseHeld = false;
-    recoil = 0; bannerT = 0; rightFlash = 0; midFlash = 0; lmbFlash = 0; strikeFlash = 0;
-    oeLastT = 0; inputMode = 'mouse';
-    pCursor = 0; pActive = 0;
-    combo = 0; dockTimer = 0; stageDrops = 0; dropCd = 0;
-    finisherCd = 0; reticleT = 0; _apAim = 0;
-    world._zapping = false; world._zapId = 0; world.substeps = 0; world.solidLock = false; world.grip = false;
-  },
-  api: window.__ARCHANOID__,
-};
-`;
-  const wrapped = `'use strict';\n${src}\n${bridge}`;
-  _compiledFactory = new Function(
-    'window', 'document', 'THREE', 'localStorage', 'location', 'history',
-    'innerWidth', 'innerHeight', 'devicePixelRatio', 'performance',
-    'AudioContext', 'addEventListener', 'removeEventListener',
-    'setTimeout', 'clearTimeout', 'requestAnimationFrame', '__rand',
-    wrapped,
-  );
-  return _compiledFactory;
-}
-
 class StubAudioContext {
   constructor() { this.state = 'suspended'; this.currentTime = 0; this.sampleRate = 44100; }
   resume() {}
@@ -531,25 +431,25 @@ function createGameInstance(seed) {
   const perf = { now: () => simClock.ms };
   const noop = () => {};
   const noopTimer = () => 0;
-  const sim = getCompiledFactory()(
-    win,
+  const sim = createGame({
+    window: win,
     document,
     THREE,
     localStorage,
-    { hash: `#seed=${seed}` },
-    { length: 1, back: noop },
-    1280,
-    720,
-    1,
-    perf,
-    StubAudioContext,
-    noop,
-    noop,
-    noopTimer,
-    noop,
-    noopTimer,
-    prng.next,
-  );
+    location: { hash: `#seed=${seed}` },
+    history: { length: 1, back: noop },
+    innerWidth: 1280,
+    innerHeight: 720,
+    devicePixelRatio: 1,
+    performance: perf,
+    AudioContext: StubAudioContext,
+    addEventListener: noop,
+    removeEventListener: noop,
+    setTimeout: noopTimer,
+    clearTimeout: noop,
+    requestAnimationFrame: noopTimer,
+    rand: prng.next,
+  });
   // Save post-build() PRNG state so clean resets match a fresh context bit-for-bit
   prng.save();
   return { sim, simClock, prng };
