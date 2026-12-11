@@ -85,7 +85,7 @@ body.narrow #btn-key { grid-template-columns: 1fr 1fr 1fr !important; column-gap
 body.narrow .act span { font-size: 9px; letter-spacing: 0; }
 body.narrow .act kbd { display: none; }
 /* narrow screens: a compact dock above and below the arena */
-body.narrow .wing { width: auto; left: 8px !important; right: 8px !important; }
+body.narrow .wing { width: auto; left: max(8px, env(safe-area-inset-left)) !important; right: max(8px, env(safe-area-inset-right)) !important; }
 body.narrow #wing-l { flex-direction: row; gap: 6px; }
 body.narrow #wing-l .card { flex: 1; padding: 6px 8px; font-size: 12px; }
 body.narrow .card .row { height: 18px; }
@@ -110,6 +110,20 @@ body.narrow .pill b { width: 16px; height: 16px; font-size: 11px; }
 body.narrow #banner { padding: 10px 16px 12px; }
 body.narrow #banner b { font-size: clamp(18px, 6vw, 28px); letter-spacing: 0.07em; }
 body.narrow #banner span { font-size: 12px; margin-top: 6px; }
+/* ---- touch: the three rows become real buttons (body.touch is set by input.js on a coarse pointer or a first finger) ---- */
+body.touch .act { pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; cursor: pointer; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 4px; height: auto; min-height: 56px; padding: 6px 8px 8px; border-radius: 10px; text-align: center; border: 1px solid color-mix(in srgb, var(--pc) 30%, transparent); background: color-mix(in srgb, var(--pc) 9%, var(--background)); transition: opacity .12s, transform .06s, box-shadow .12s, background .12s; }
+body.touch .act svg.mouse, body.touch .act kbd { display: none; }
+body.touch .act::before { content: attr(data-name); font-size: 9px; letter-spacing: 2px; line-height: 1; color: color-mix(in srgb, var(--foreground) 60%, transparent); }
+body.touch .act span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow: hidden; font-size: 11px; line-height: 1.2; letter-spacing: 0.5px; text-shadow: none; }
+body.touch .act u { grid-column: auto; height: 4px; margin-top: auto; flex: none; }
+body.touch .act.on { border-color: var(--pc); background: color-mix(in srgb, var(--pc) 18%, var(--background)); box-shadow: 0 0 14px color-mix(in srgb, var(--pc) 45%, transparent), inset 0 0 10px color-mix(in srgb, var(--pc) 16%, transparent); }
+body.touch .act.hot::before { color: var(--pc); }
+body.touch .act.pressed, body.touch .act:active { transform: scale(0.95); opacity: 1; background: color-mix(in srgb, var(--pc) 34%, var(--background)); box-shadow: 0 0 20px var(--pc), inset 0 0 14px color-mix(in srgb, var(--pc) 40%, transparent); }
+body.touch #btn-key { display: grid; gap: 8px; }
+body.touch.narrow #btn-key { grid-template-columns: repeat(3, 1fr) !important; column-gap: 8px !important; padding: 6px; }
+body.touch.narrow .act { height: auto; grid-template-rows: none; row-gap: 4px; font-size: 11px; }
+body.touch.narrow .act span { font-size: 11px; letter-spacing: 0; }
+@media (max-height: 520px) { body.touch .act { min-height: 44px; padding: 4px 6px 6px; } body.touch .act::before { display: none; } body.touch.narrow #btn-key { padding: 4px 6px; } }
 /* ---- arcade type: crisp HUD uppercase, readable overlay descriptions (mixed-case sans) ---- */
 html, body, button { font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
 #hud, .wing, .pop { text-transform: uppercase; font-weight: 800; letter-spacing: 2px; }

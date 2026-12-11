@@ -71,7 +71,12 @@ export function createRendererCore(env) {
 
   // Aim the camera down at a width × depth area around target, tilted from the horizontal, and back it
   // off until all four corners of the area are inside the window with a margin. Call it from resized().
-  function fitCamera(width, depth, { tilt = 0.9, target = [0, 0, 0], margin = 0.9 } = {}) {
+  // `reserve` keeps the area clear of a band of `top` / `bottom` pixels (docked panels): the fit runs inside the
+  // remaining band and the view is shifted so the band's middle is the area's middle. No reserve: whole window.
+  function fitCamera(width, depth, { tilt = 0.9, target = [0, 0, 0], margin = 0.9, reserve = null } = {}) {
+    const vh = env.innerHeight || 1, top = reserve?.top ?? 0, bottom = reserve?.bottom ?? 0;
+    const bandH = Math.max(40, vh - top - bottom), shift = (bottom - top) / vh;      // band middle, in NDC (+y is up)
+    const my = Math.min(margin, margin * bandH / vh);
     const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => new THREE.Vector3(target[0] + x * width / 2, target[1], target[2] + z * depth / 2));
     const place = distance => {
       camera.position.set(target[0], target[1] + distance * Math.sin(tilt), target[2] + distance * Math.cos(tilt));
@@ -81,7 +86,7 @@ export function createRendererCore(env) {
     const fits = () => corners.every(corner => {
       if (corner.clone().applyMatrix4(camera.matrixWorldInverse).z >= 0) return false;   // behind the camera
       const p = corner.clone().project(camera);
-      return Math.abs(p.x) <= margin && Math.abs(p.y) <= margin;
+      return Math.abs(p.x) <= margin && Math.abs(p.y) <= my;
     });
     let near = 0.5, far = 1000;
     for (let i = 0; i < 40; i++) {
@@ -90,6 +95,7 @@ export function createRendererCore(env) {
       if (fits()) far = distance; else near = distance;
     }
     place(far);
+    if (shift) camera.setViewOffset(env.innerWidth || 1, vh, 0, Math.round(shift * vh / 2), env.innerWidth || 1, vh); else camera.clearViewOffset();
   }
 
   let onResize = null;
@@ -607,25 +613,28 @@ export function createRender({ env, core, world, vfx, input, capsules, missiles,
     }
   }
 
-  // Wings sit just outside the arena walls, at paddle eye level; narrow screens dock them above and below.
+  // Wings sit just outside the arena walls, at paddle eye level. On narrow windows they dock instead: the status
+  // wing above the arena, the button wing at the bottom edge, and the camera re-fits in the room between them.
   function placeWings() {
-    const H = ARENA_HALF_H, W = ARENA_HALF_W;
-    _pv.set(-(W + 0.7), 0.8, H * 0.15).project(camera); const lx = (_pv.x * 0.5 + 0.5) * env.innerWidth, wy = (0.5 - _pv.y * 0.5) * env.innerHeight;
-    _pv.set(W + 0.7, 0.8, H * 0.15).project(camera); const rx = (_pv.x * 0.5 + 0.5) * env.innerWidth;
-    const narrow = env.innerWidth < 880 || lx < 236 + 20 + 12;
-    document.body.classList.toggle('narrow', narrow);
+    const H = ARENA_HALF_H, W = ARENA_HALF_W, vw = env.innerWidth, vh = env.innerHeight;
     const L = $('wing-l'), R = $('actions');
+    const at = (x, y, z) => { _pv.set(x, y, z).project(camera); return { x: (_pv.x * 0.5 + 0.5) * vw, y: (0.5 - _pv.y * 0.5) * vh }; };
+    const lp = at(-(W + 0.7), 0.8, H * 0.15), rp = at(W + 0.7, 0.8, H * 0.15);   // wall midpoints at paddle height
+    const narrow = vw < 880 || lp.x < 236 + 20 + 12;
+    document.body.classList.toggle('narrow', narrow);
     if (narrow) {
-      _pv.set(0, 0.8, -(H + 0.6)).project(camera); const top = (0.5 - _pv.y * 0.5) * env.innerHeight;
-      _pv.set(0, 0, H + 0.8).project(camera); const bottom = (0.5 - _pv.y * 0.5) * env.innerHeight;
-      L.style.top = '6px'; L.style.right = ''; L.style.maxHeight = `${Math.max(60, top - 12)}px`;
-      R.style.top = `${Math.round(bottom + 6)}px`; R.style.left = '';
+      L.style.maxHeight = ''; L.style.left = L.style.right = R.style.left = R.style.right = '';
+      L.style.top = '6px'; R.style.top = 'auto'; R.style.bottom = 'max(6px, env(safe-area-inset-bottom))';
+      const top = Math.ceil(L.offsetHeight) + 12, bottom = Math.ceil(R.offsetHeight) + Math.ceil(parseFloat(getComputedStyle(R).bottom) || 6) + 6;
+      fitCamera(ARENA_HALF_W * 2 + 1.6, ARENA_HALF_H * 2 + 1.4, { tilt: 1.26, target: [0, 0, -0.2], margin: 0.97, reserve: { top, bottom } });
+      L.style.maxHeight = `${top - 6}px`;
     } else {
-      L.style.maxHeight = '';
-      L.style.left = ''; L.style.right = `${Math.round(env.innerWidth - lx + 20)}px`;
-      L.style.top = `${Math.round(clamp(wy - 230, 70, env.innerHeight - 520))}px`;
-      R.style.left = `${Math.round(rx + 20)}px`; R.style.right = '';
-      R.style.top = `${Math.round(clamp(wy - 70, 70, env.innerHeight - 260))}px`;
+      const hiL = Math.max(6, vh - 520), hiR = Math.max(6, vh - R.offsetHeight - 12);   // R's real height, never a guess
+      L.style.maxHeight = ''; L.style.bottom = R.style.bottom = '';
+      L.style.left = ''; L.style.right = `${Math.round(vw - lp.x + 20)}px`;
+      L.style.top = `${Math.round(clamp(lp.y - 230, Math.min(70, hiL), hiL))}px`;
+      R.style.left = `${Math.round(rp.x + 20)}px`; R.style.right = '';
+      R.style.top = `${Math.round(clamp(lp.y - 70, Math.min(70, hiR), hiR))}px`;
     }
     L.classList.add('placed'); R.classList.add('placed');
   }
@@ -633,7 +642,7 @@ export function createRender({ env, core, world, vfx, input, capsules, missiles,
   function resized() {
     input.cacheRect();
     if (renderer.getPixelRatio() !== pixelRatio()) { renderer.setPixelRatio(pixelRatio()); composer?.setPixelRatio(pixelRatio()); }
-    fitCamera(ARENA_HALF_W * 2 + 1.6, ARENA_HALF_H * 2 + 1.4, { tilt: 1.26, target: [0, 0, -0.2], margin: 0.97 });
+    fitCamera(ARENA_HALF_W * 2 + 1.6, ARENA_HALF_H * 2 + 1.4, { tilt: 1.26, target: [0, 0, -0.2], margin: 0.97 });   // whole window first: it decides narrow or not
     vfx.pUniforms.uScale.value = env.innerHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * Math.PI / 360));
     vfx.pUniforms.uMaxSize.value = clamp(32 * renderer.getPixelRatio(), 34, 44);
     composer?.setSize(env.innerWidth, env.innerHeight);

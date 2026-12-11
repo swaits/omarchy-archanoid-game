@@ -122,6 +122,7 @@ export function createGame(env) {
     g,
     onPause: () => render.show('paused'),
     onUnlockSound: () => audio.unlock(),
+    onTouchMode: () => render?.resized(),
   });
   const vfx = createVfx({
     env,
@@ -791,7 +792,7 @@ export function createGame(env) {
       else if (g.launchLockT > 0) input.tapLaunch = false;
     } else if (g.weapon) {
       g.weaponCd = Math.max(0, g.weaponCd - dt);
-      if (g.weaponCd <= 0 && (input.isHeld('action') || input.mouseHeld || g.auto)) tryFireWeapon();
+      if (g.weaponCd <= 0 && (input.isHeld('action') || input.wasPressed('action') || input.mouseHeld || g.auto)) tryFireWeapon();
     }
 
     if (!docked) input.tapLaunch = false;

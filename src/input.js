@@ -7,7 +7,7 @@ import {
 } from './config.js';
 import { paddleMaxX } from './physics.js';
 
-export function createInput({ env, canvas, camera, world, saved, g, onPause, onUnlockSound }) {
+export function createInput({ env, canvas, camera, world, saved, g, onPause, onUnlockSound, onTouchMode = () => {} }) {
   const { THREE, document } = env;
   const $ = id => document.getElementById(id);
   const paddle = world.paddle;
@@ -126,7 +126,7 @@ export function createInput({ env, canvas, camera, world, saved, g, onPause, onU
   const safeExitPointerLock = () => { try { document.exitPointerLock?.()?.catch?.(() => {}); } catch {} };
 
   env.addEventListener('pointermove', event => {
-    if (g.state !== 'playing') return;
+    if (g.state !== 'playing' || _actPointers.has(event.pointerId)) return;   // a finger on a button never steers the paddle
     if (locked()) { aimPaddle(paddleTargetX + event.movementX * travelPerPixel(), 'raw', event.timeStamp); markLag(); return; }
     const mode = event.pointerType === 'touch' ? 'touch' : 'mouse', samples = event.getCoalescedEvents?.();
     for (const e of samples?.length ? samples : [event]) aimPaddle(pointerToX(e.clientX), mode, e.timeStamp);   // the last coalesced sample is the event itself
@@ -180,12 +180,47 @@ export function createInput({ env, canvas, camera, world, saved, g, onPause, onU
     } catch { fallbackLock(); }
   });
 
+  // Touch buttons. #act-l/#act-m/#act-r press the same keys as Z / C / X, so launch, hold-to-fire and both powers
+  // share the keyboard path. A press needs a fresh finger-down: nothing here ever launches on a timer.
+  // Each button owns its pointer (captured), so it neither moves the paddle nor disturbs the paddle finger's touchId.
+  const ACT_KEYS = { 'act-l': 'KeyZ', 'act-m': 'KeyC', 'act-r': 'KeyX' }, _actPointers = new Map();
+  const releaseActs = () => { _actPointers.clear(); for (const [id, code] of Object.entries(ACT_KEYS)) { _held.delete(code); $(id).classList.remove('pressed'); } };
+  for (const [id, code] of Object.entries(ACT_KEYS)) {
+    const el = $(id);
+    el.addEventListener('pointerdown', event => {
+      event.preventDefault(); event.stopPropagation();
+      try { el.setPointerCapture(event.pointerId); } catch {}
+      _actPointers.set(event.pointerId, id);
+      _pressed.add(code); _stepPressed.add(code); _held.add(code);
+      el.classList.add('pressed');
+      onUnlockSound();
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(type, event => {
+      if (_actPointers.get(event.pointerId) !== id) return;
+      _actPointers.delete(event.pointerId);
+      if (![..._actPointers.values()].includes(id)) { _held.delete(code); el.classList.remove('pressed'); }
+    });
+    el.addEventListener('touchstart', event => { event.preventDefault(); event.stopPropagation(); }, { passive: false });
+    el.addEventListener('contextmenu', event => event.preventDefault());
+  }
+  // body.touch (touch buttons + roomier layout): a coarse primary pointer, or the first real finger on the page
+  const coarse = env.window?.matchMedia?.('(pointer: coarse)');
+  let sawTouch = false, touchOn = false;
+  function syncTouchMode() {
+    const on = !!coarse?.matches || sawTouch;
+    if (on === touchOn) return;
+    touchOn = on; document.body.classList.toggle('touch', on); onTouchMode(on);
+  }
+  coarse?.addEventListener?.('change', syncTouchMode);
+  env.addEventListener('pointerdown', event => { if (event.pointerType === 'touch' && !sawTouch) { sawTouch = true; syncTouchMode(); } }, true);
+  syncTouchMode();
+
   // Mouse buttons: mousedown/mouseup fire for every button, unlike pointerdown/pointerup which only fire
   // when the first/last button of a chord changes. Each button records its own click edge and held state;
   // mouseup is on window, so a release outside the canvas is never missed.
   const _mouseButtons = new Set();
   function _clearInputEdges() { _clicks.clear(); _stepClicks.clear(); _pressed.clear(); _stepPressed.clear(); tapLaunch = false; if (touchId !== null) touchTravel = 999; }
-  function _clearHeldInput() { mouseHeld = false; _mouseButtons.clear(); _held.clear(); _clearInputEdges(); }
+  function _clearHeldInput() { mouseHeld = false; _mouseButtons.clear(); _held.clear(); releaseActs(); _clearInputEdges(); }
   canvas.addEventListener('mousedown', event => {
     if (lastDownType !== 'mouse' || event.sourceCapabilities?.firesTouchEvents) return;  // ignore a touch's compatibility mousedown
     _mouseButtons.add(event.button);
@@ -266,6 +301,7 @@ export function createInput({ env, canvas, camera, world, saved, g, onPause, onU
     resetClean,
     get pressedSize() { return _pressed.size; },
     get pressedCodes() { return [..._pressed]; },
+    get touchMode() { return touchOn; },
     get mouseHeld() { return mouseHeld; },
     set mouseHeld(v) { mouseHeld = !!v; },
     get mouseButtons() { return [..._mouseButtons].sort((a, b) => a - b); },
