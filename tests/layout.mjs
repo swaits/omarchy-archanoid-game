@@ -168,6 +168,22 @@ if (!measureOnly) {
     check(`${w}x${h}: paddle follows finger 1 smoothly while button fingers are down (no jump to button X)`, monotonic && span > 1 && maxStep < span * 0.6, `x ${pX0.toFixed(2)} -> ${moved[moved.length - 1].toFixed(2)}, max step ${maxStep.toFixed(2)}, end ${pEnd.toFixed(2)}`);
     const stuck = await ev(`${A}.heldKeys`);
     check(`${w}x${h}: all touch buttons released cleanly`, stuck.length === 0, JSON.stringify(stuck));
+    // 5. hybrid touch+keyboard: releasing Z does not cancel held FIRE, and releasing FIRE does not cancel held Z
+    await touch('touchStart', [pt(15, l.x, l.y)]); await sleep(60);
+    await S('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyZ', key: 'z' }); await sleep(40);
+    await S('Input.dispatchKeyEvent', { type: 'keyUp', code: 'KeyZ', key: 'z' }); await sleep(40);
+    const heldAfterKeyUp = await ev(`${A}.heldKeys.includes('KeyZ')`);
+    await touch('touchEnd', []); await sleep(60);
+    const heldAfterTouchUp = await ev(`${A}.heldKeys.includes('KeyZ')`);
+    await S('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyZ', key: 'z' }); await sleep(40);
+    await touch('touchStart', [pt(16, l.x, l.y)]); await sleep(40);
+    await touch('touchEnd', []); await sleep(40);
+    const heldAfterTouchRelease = await ev(`${A}.heldKeys.includes('KeyZ')`);
+    await S('Input.dispatchKeyEvent', { type: 'keyUp', code: 'KeyZ', key: 'z' }); await sleep(40);
+    const heldAfterBothUp = await ev(`${A}.heldKeys.includes('KeyZ')`);
+    check(`${w}x${h}: touch FIRE and keyboard Z holds are independent`,
+      heldAfterKeyUp === true && heldAfterTouchUp === false && heldAfterTouchRelease === true && heldAfterBothUp === false,
+      `afterKeyUp=${heldAfterKeyUp} afterTouchUp=${heldAfterTouchUp} afterTouchRel=${heldAfterTouchRelease} afterBothUp=${heldAfterBothUp}`);
     if (shotsDir && w === 844) { /* no shot */ }
   }
 }
