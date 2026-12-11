@@ -74,6 +74,7 @@ export function createRendererCore(env) {
   // `reserve` keeps the area clear of a band of `top` / `bottom` pixels (docked panels): the fit runs inside the
   // remaining band and the view is shifted so the band's middle is the area's middle. No reserve: whole window.
   function fitCamera(width, depth, { tilt = 0.9, target = [0, 0, 0], margin = 0.9, reserve = null } = {}) {
+    camera.clearViewOffset();
     const vh = env.innerHeight || 1, top = reserve?.top ?? 0, bottom = reserve?.bottom ?? 0;
     const bandH = Math.max(40, vh - top - bottom), shift = (bottom - top) / vh;      // band middle, in NDC (+y is up)
     const my = Math.min(margin, margin * bandH / vh);

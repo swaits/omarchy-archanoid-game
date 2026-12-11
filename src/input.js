@@ -185,6 +185,12 @@ export function createInput({ env, canvas, camera, world, saved, g, onPause, onU
   // Each button owns its pointer (captured), so it neither moves the paddle nor disturbs the paddle finger's touchId.
   const ACT_KEYS = { 'act-l': 'KeyZ', 'act-m': 'KeyC', 'act-r': 'KeyX' }, _actPointers = new Map();
   const releaseActs = () => { _actPointers.clear(); for (const [id, code] of Object.entries(ACT_KEYS)) { _held.delete(code); $(id).classList.remove('pressed'); } };
+  const releaseActPointer = pointerId => {
+    const id = _actPointers.get(pointerId);
+    if (!id) return;
+    _actPointers.delete(pointerId);
+    if (![..._actPointers.values()].includes(id)) { _held.delete(ACT_KEYS[id]); $(id).classList.remove('pressed'); }
+  };
   for (const [id, code] of Object.entries(ACT_KEYS)) {
     const el = $(id);
     el.addEventListener('pointerdown', event => {
@@ -195,14 +201,11 @@ export function createInput({ env, canvas, camera, world, saved, g, onPause, onU
       el.classList.add('pressed');
       onUnlockSound();
     });
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(type, event => {
-      if (_actPointers.get(event.pointerId) !== id) return;
-      _actPointers.delete(event.pointerId);
-      if (![..._actPointers.values()].includes(id)) { _held.delete(code); el.classList.remove('pressed'); }
-    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(type, event => releaseActPointer(event.pointerId));
     el.addEventListener('touchstart', event => { event.preventDefault(); event.stopPropagation(); }, { passive: false });
     el.addEventListener('contextmenu', event => event.preventDefault());
   }
+  for (const type of ['pointerup', 'pointercancel']) env.addEventListener(type, event => releaseActPointer(event.pointerId));
   // body.touch (touch buttons + roomier layout): a coarse primary pointer, or the first real finger on the page
   const coarse = env.window?.matchMedia?.('(pointer: coarse)');
   let sawTouch = false, touchOn = false;
